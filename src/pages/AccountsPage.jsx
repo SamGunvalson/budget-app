@@ -6,6 +6,7 @@ import AccountList from '../components/accounts/AccountList';
 import NetWorthSummary from '../components/accounts/NetWorthSummary';
 // Phase 5: defer recharts-bound chart until Cashflow tab is opened.
 const CashflowChart = lazy(() => import('../components/accounts/CashflowChart'));
+const HomeTab = lazy(() => import('../components/home/HomeTab'));
 import AvailableToSpend from '../components/accounts/AvailableToSpend';
 import UpcomingTransactions from '../components/accounts/UpcomingTransactions';
 import TestTransactions from '../components/accounts/TestTransactions';
@@ -39,6 +40,7 @@ import { generateProjectedTransactions, PROJECTION_WINDOW_DAYS } from '../servic
 import { itemLegs, itemSettlementInfo, settlementPayer } from '../utils/cashflowScenario';
 import { toDateString, maskAccountName } from '../utils/helpers';
 import { isQueryUnavailable } from '../utils/queryState';
+import { HOME_TRACKING_KEY, normalizeHomeTracking } from '../utils/homeTracking';
 import DataUnavailable from '../components/common/DataUnavailable';
 
 const CASHFLOW_SETTINGS_KEY = 'cashflow_settings';
@@ -71,8 +73,13 @@ export default function AccountsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  // Section tab: 'overview' | 'cashflow'
+  // Section tab: 'overview' | 'cashflow' | 'home'
   const [activeSection, setActiveSection] = useSessionState('accountsActiveSection', 'overview');
+  const isHome = activeSection === 'home';
+  // Home tab dialogs live here so the mobile page actions can open them.
+  const [homeDialog, setHomeDialog] = useState(null);
+  const homeQuery = useUserPreference(HOME_TRACKING_KEY, { enabled: isHome });
+  const hasHome = normalizeHomeTracking(homeQuery.data).homes.length > 0;
 
   const [favoriteAccountIds, setFavoriteAccountIdsState] = useState([]);
   const [mutationError, setMutationError] = useState('');
@@ -222,11 +229,12 @@ export default function AccountsPage() {
 
   // Both sections are built on account balances; without them, show
   // "unavailable" instead of a $0 net worth and "No accounts yet".
-  const balancesUnavailable = isQueryUnavailable(balancesQuery);
+  // The Home tab does not use balances, so it is never blocked by them.
+  const balancesUnavailable = !isHome && isQueryUnavailable(balancesQuery);
   const loadError =
     mutationError ||
-    (balancesUnavailable ? '' : balancesQuery.error?.message) ||
-    nwQuery.error?.message ||
+    (balancesUnavailable || isHome ? '' : balancesQuery.error?.message) ||
+    (isHome ? '' : nwQuery.error?.message) ||
     (activeSection === 'cashflow' ? cashflow.error?.message : '') ||
     '';
 
@@ -342,8 +350,30 @@ export default function AccountsPage() {
   const negativeAssets = accounts.filter((a) => a.is_asset && a.balance < 0 && !a.closed_at);
   const hasNegativeAssets = negativeAssets.length > 0;
 
+  const homeIcon = (
+    <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+    </svg>
+  );
+  const homeActions = hasHome
+    ? [
+        { id: 'edit-home', label: 'Edit home', variant: 'secondary', icon: homeIcon, onSelect: () => setHomeDialog('setup') },
+        {
+          id: 'add-valuation',
+          label: 'Add valuation',
+          variant: 'primary',
+          icon: (
+            <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+          ),
+          onSelect: () => setHomeDialog('valuation'),
+        },
+      ]
+    : [{ id: 'track-home', label: 'Track your home', variant: 'primary', icon: homeIcon, onSelect: () => setHomeDialog('setup') }];
+
   // Mobile action bar (desktop keeps the header button).
-  usePageActions([
+  usePageActions(isHome ? homeActions : [
     {
       id: 'manage-accounts',
       label: 'Manage accounts',
@@ -367,7 +397,7 @@ export default function AccountsPage() {
         {/* Page header */}
         <PageHeader eyebrow="Net worth & cashflow" title="Accounts">
           <div className="flex flex-col items-end gap-2">
-            <button
+            {!isHome && <button
               type="button"
               onClick={() => setShowManagerModal(true)}
               className="flex items-center gap-2 rounded-xl bg-amber-500 mobile:hidden px-5 py-2.5 text-sm font-semibold text-stone-950 transition-all hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
@@ -376,8 +406,8 @@ export default function AccountsPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
               Manage Accounts
-            </button>
-            {maxProjectedDate && (
+            </button>}
+            {!isHome && maxProjectedDate && (
               <div className="flex items-center gap-2">
                 <label htmlFor="projected-to-date" className="text-sm font-medium text-stone-600 dark:text-stone-400 whitespace-nowrap">
                   Project to:
@@ -417,6 +447,7 @@ export default function AccountsPage() {
           {[
             { key: 'overview', label: 'Overview' },
             { key: 'cashflow', label: 'Cashflow' },
+            { key: 'home', label: 'Home' },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -622,6 +653,13 @@ export default function AccountsPage() {
               />
             )}
           </>
+        )}
+
+        {/* ════════════════ Home section ════════════════ */}
+        {isHome && (
+          <Suspense fallback={<div className="h-48 animate-pulse rounded-2xl bg-stone-200/60 dark:bg-stone-700/60" />}>
+            <HomeTab dialog={homeDialog} onDialogChange={setHomeDialog} />
+          </Suspense>
         )}
       </div>
 

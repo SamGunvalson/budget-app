@@ -102,6 +102,21 @@ Examples include `type_group_order`, `favorite_accounts`, theme preferences,
 `payee_consistency_ignored` (`{ payees: string[] }` of normalized payee names
 hidden from the Reports mixed-category payee check).
 
+`home_tracking` holds the Accounts → Home tab: `{ homes: [...] }`, each home
+with `name`, `purchase_date`, `purchase_price`, dated `valuations`
+(`{ id, date, value, note }`), dated `costs` (`{ id, effective_date,
+property_tax_annual, insurance_annual, pmi_monthly, hoa_monthly }`; the newest
+entry on or before a date applies), and an optional fixed-rate `mortgage`
+(`original_principal`, `annual_rate_milli` in thousandths of a percent,
+`term_months`, `first_payment_date`, optional `monthly_pi_override`,
+`extra_monthly`/`extra_monthly_start`, one-off `extra_payments`
+`{ id, date, amount, note }`, and statement `balance_checkpoints`
+`{ id, date, balance }` that re-anchor the projection). Amounts are cents.
+Homes are deliberately not accounts and never count toward net worth; the
+schedule is computed client-side in
+[amortization](../src/utils/amortization.js). See
+[home tracking](../src/utils/homeTracking.js) for normalization.
+
 Quick templates store label/description/payee, account/category IDs,
 `is_income`, and optional `is_split`, `split_method`, `split_payer`,
 `split_partner_share_pct`. Amount is entered when posting, not saved in the
@@ -506,6 +521,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.10
+**Document version**: 3.11
 
-**Last updated**: 2026-11-26
+**Last updated**: 2026-11-28
