@@ -4,7 +4,8 @@ import { Field, Fieldset, MoneyInput } from '../common/FormFields';
 import { formatCurrency } from '../../utils/helpers';
 import { newId } from '../../utils/ids';
 import { parseMoneyInput } from '../../utils/homeTracking';
-import { SPENDING_MODELS, defaultModel, formatBp, parsePercentToBp } from '../../utils/retirementPlan';
+import { INCOME_KINDS, SPENDING_MODELS, WITHDRAWAL_STRATEGIES, defaultModel, formatBp, parsePercentToBp } from '../../utils/retirementPlan';
+import { FILL_TARGETS } from '../../data/taxTables';
 import { centsToField, inputClass } from './retirementFormat';
 
 const MODEL_PARAMS = {
@@ -28,12 +29,13 @@ const smallInput = inputClass.replace('px-4', 'px-3');
  *  - scenario: existing scenario (or a new one from newScenario())
  *  - isNew: boolean
  *  - hasPartner: boolean (shows the owner column for income streams)
+ *  - taxEnabled: boolean (shows the withdrawal strategy)
  *  - actuals: { spending, savings, monthsOfData } for the "blank uses…" hints
  *  - onSave(scenario) → Promise
  *  - onDelete(): optional
  *  - onCancel()
  */
-export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onSave, onDelete, onCancel }) {
+export default function ScenarioForm({ scenario, isNew, hasPartner, taxEnabled, actuals, onSave, onDelete, onCancel }) {
   const [form, setForm] = useState(() => ({
     name: scenario.name,
     spending: centsToField(scenario.annual_spending),
@@ -45,6 +47,8 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onS
         .filter(([k]) => k !== 'type')
         .map(([k, v]) => [k, k.endsWith('_bp') ? formatBp(v) : String(v)]),
     ),
+    strategy: scenario.withdrawal_strategy.type,
+    bracket: scenario.withdrawal_strategy.bracket_top ?? '12',
     streams: scenario.income_streams.map((s) => ({ ...s, annualText: centsToField(s.annual), startText: String(s.start_age) })),
   }));
   const [errors, setErrors] = useState({});
@@ -65,7 +69,7 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onS
   const addStream = () =>
     setForm((f) => ({
       ...f,
-      streams: [...f.streams, { id: newId(), name: 'Social Security', owner: 'me', startText: '67', annualText: '', inflation_adjusted: true }],
+      streams: [...f.streams, { id: newId(), name: 'Social Security', owner: 'me', startText: '67', annualText: '', inflation_adjusted: true, kind: 'social_security' }],
     }));
   const removeStream = (id) => setForm((f) => ({ ...f, streams: f.streams.filter((s) => s.id !== id) }));
 
@@ -96,7 +100,7 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onS
       const start = /^\d+$/.test(s.startText.trim()) ? Number(s.startText.trim()) : null;
       if (start == null || start > 100) found[`stream_${s.id}`] = 'Enter a start age.';
       if (!annual) found[`stream_${s.id}`] ??= 'Enter the yearly amount.';
-      return { id: s.id, name: s.name.trim() || 'Income', owner: s.owner, start_age: start ?? 0, annual: annual ?? 0, inflation_adjusted: s.inflation_adjusted };
+      return { id: s.id, name: s.name.trim() || 'Income', owner: s.owner, start_age: start ?? 0, annual: annual ?? 0, inflation_adjusted: s.inflation_adjusted, kind: s.kind };
     });
     if (!form.name.trim()) found.name = 'Give the scenario a name.';
     setErrors(found);
@@ -112,6 +116,7 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onS
         annual_savings: savings,
         retire_age: retire,
         spending_model: model,
+        withdrawal_strategy: form.strategy === 'conventional' ? { type: 'conventional' } : { type: form.strategy, bracket_top: form.bracket },
         income_streams: streams,
       });
     } catch (err) {
@@ -136,7 +141,7 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onS
 
       <Fieldset legend="Money">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="sc-spending" label="Spending in retirement (per year)" error={errors.spending}
+          <Field id="sc-spending" label="Spending in retirement, after tax (per year)" error={errors.spending}
             hint={`Blank uses ${fromHistory}: ${formatCurrency(actuals.spending, 'USD', { hideCents: true })}`}>
             <MoneyInput id="sc-spending" value={form.spending} onChange={set('spending')} placeholder={centsToField(actuals.spending) || '0'} />
           </Field>
@@ -194,6 +199,44 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onS
         )}
       </Fieldset>
 
+      {taxEnabled && (
+        <Fieldset legend="Withdrawals & taxes">
+          <div role="radiogroup" aria-label="Withdrawal strategy" className="grid gap-2 sm:grid-cols-3">
+            {Object.entries(WITHDRAWAL_STRATEGIES).map(([type, w]) => {
+              const selected = form.strategy === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => set('strategy')(type)}
+                  className={`rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                    selected
+                      ? 'border-stone-900 bg-stone-50 dark:border-stone-100 dark:bg-stone-700/40'
+                      : 'border-stone-200/60 hover:bg-stone-50 dark:border-stone-700/60 dark:hover:bg-stone-700/30'
+                  }`}
+                >
+                  <span className="block text-sm font-semibold text-stone-900 dark:text-stone-100">{w.label}</span>
+                  <span className="mt-0.5 block text-xs text-stone-500 dark:text-stone-400">{w.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+          {form.strategy !== 'conventional' && (
+            <Field id="sc-bracket" label={form.strategy === 'ladder' ? 'Convert each year up to' : 'Draw Traditional each year up to'}
+              hint="Bracket filling starts at 59½; before then, early Traditional withdrawals carry the 10% penalty">
+              <select id="sc-bracket" value={form.bracket} onChange={(e) => set('bracket')(e.target.value)} className={inputClass}>
+                {Object.entries(FILL_TARGETS).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
+              </select>
+            </Field>
+          )}
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            Spending is what you get to spend after tax; withdrawals are grossed up to pay the tax.
+          </p>
+        </Fieldset>
+      )}
+
       <Fieldset legend="Social Security & pensions">
         <p className="-mt-1 text-xs text-stone-500 dark:text-stone-400">
           Yearly amounts in today&apos;s dollars. Your Social Security estimate is at ssa.gov/myaccount.
@@ -215,10 +258,17 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, actuals, onS
                   <MoneyInput id={`sc-stream-${s.id}`} aria-label="Yearly amount" value={s.annualText} onChange={(v) => setStream(s.id, { annualText: v })} placeholder="Per year" />
                   <Button variant="ghost" size="sm" onClick={() => removeStream(s.id)} aria-label={`Remove ${s.name || 'income'}`}>Remove</Button>
                 </div>
-                <label className="mt-2 flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                {taxEnabled && (
+                  <select aria-label="Tax treatment" value={s.kind} onChange={(e) => setStream(s.id, { kind: e.target.value })} className={`${smallInput.replace('w-full ', '')} w-auto text-xs`}>
+                    {Object.entries(INCOME_KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                  </select>
+                )}
+                <label className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300">
                   <input type="checkbox" checked={s.inflation_adjusted} onChange={(e) => setStream(s.id, { inflation_adjusted: e.target.checked })} className="h-4 w-4 rounded border-stone-300 accent-amber-500" />
                   Rises with inflation (Social Security does; most pensions don&apos;t)
                 </label>
+                </div>
                 {errors[`stream_${s.id}`] && <p className="mt-1 text-xs text-red-500">{errors[`stream_${s.id}`]}</p>}
               </li>
             ))}

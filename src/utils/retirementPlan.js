@@ -6,6 +6,7 @@
 // (400 = 4%); percentages that are user-facing whole numbers end in `_pct`.
 
 import { newId } from "./ids.js";
+import { FILL_TARGETS, rmdStartAge } from "../data/taxTables.js";
 import {
   earliestRetirement,
   horizonYears,
@@ -34,6 +35,32 @@ export const DEFAULT_ASSUMPTIONS = {
   projection_real_return_bp: 500,
   swr_bp: 400,
 };
+
+export const TREATMENTS = {
+  taxable: { label: "Taxable", hint: "Brokerage or cash; gains taxed when sold" },
+  traditional: { label: "Traditional", hint: "Pre-tax 401(k)/IRA; withdrawals taxed as income" },
+  roth: { label: "Roth", hint: "Tax-free after 59½" },
+  hsa: { label: "HSA", hint: "Assumed spent on medical costs, tax-free" },
+};
+
+export const WITHDRAWAL_STRATEGIES = {
+  conventional: { label: "Conventional", hint: "Taxable first, then Traditional, then Roth." },
+  fill: { label: "Bracket filling", hint: "Draw Traditional up to a bracket each year, then Taxable, then Roth." },
+  ladder: { label: "Roth ladder", hint: "Convert Traditional to Roth up to a bracket each year; conversions are usable 5 years later." },
+};
+
+export const INCOME_KINDS = {
+  social_security: "Social Security",
+  ordinary: "Pension or other taxable",
+  none: "Tax-free",
+};
+
+/** Default tax treatment for an account type. */
+export function defaultTreatment(type) {
+  if (type === "retirement") return { treatment: "traditional", roth_pct: 0, basis_pct: 100 };
+  if (type === "brokerage") return { treatment: "taxable", roth_pct: 0, basis_pct: 60 };
+  return { treatment: "taxable", roth_pct: 0, basis_pct: 100 };
+}
 
 const int = (v, fallback = 0) => {
   const n = Math.round(Number(v));
@@ -69,6 +96,43 @@ export function defaultModel(type) {
   return normalizeModel({ type });
 }
 
+function normalizeTreatment(t, fallback) {
+  const base = fallback ?? defaultTreatment("brokerage");
+  if (!t || typeof t !== "object") return { ...base };
+  return {
+    treatment: TREATMENTS[t.treatment] ? t.treatment : base.treatment,
+    roth_pct: clamp(int(t.roth_pct, base.roth_pct), 0, 100),
+    basis_pct: clamp(int(t.basis_pct, base.basis_pct), 0, 100),
+  };
+}
+
+function normalizeStrategy(w) {
+  const type = WITHDRAWAL_STRATEGIES[w?.type] ? w.type : "conventional";
+  if (type === "conventional") return { type };
+  return { type, bracket_top: FILL_TARGETS[w.bracket_top] ? String(w.bracket_top) : "12" };
+}
+
+function normalizeTax(t) {
+  const x = t && typeof t === "object" ? t : {};
+  const accounts = {};
+  if (x.accounts && typeof x.accounts === "object") {
+    for (const [id, v] of Object.entries(x.accounts)) accounts[id] = normalizeTreatment(v);
+  }
+  let mix = null;
+  if (x.contribution_mix && typeof x.contribution_mix === "object") {
+    const m = Object.fromEntries(["tx", "tr", "ro", "hs"].map((k) => [k, clamp(int(x.contribution_mix[k], 0), 0, 100)]));
+    if (m.tx + m.tr + m.ro + m.hs === 100) mix = m;
+  }
+  return {
+    enabled: x.enabled !== false,
+    filing_status: x.filing_status === "single" || x.filing_status === "mfj" ? x.filing_status : null,
+    state_rate_bp: clamp(int(x.state_rate_bp, 0), 0, 1500),
+    accounts,
+    partner_treatment: normalizeTreatment(x.partner_treatment, defaultTreatment("retirement")),
+    contribution_mix: mix,
+  };
+}
+
 function normalizeStream(s) {
   return {
     id: s.id || newId(),
@@ -77,6 +141,7 @@ function normalizeStream(s) {
     start_age: clamp(int(s.start_age, 67), 0, 120),
     annual: nonNeg(s.annual),
     inflation_adjusted: s.inflation_adjusted !== false,
+    kind: INCOME_KINDS[s.kind] ? s.kind : /social/i.test(s.name ?? "") ? "social_security" : "ordinary",
   };
 }
 
@@ -89,6 +154,7 @@ function normalizeScenario(s) {
     annual_savings: optNonNeg(s.annual_savings),
     retire_age: retire == null ? null : clamp(retire, 0, 120),
     spending_model: normalizeModel(s.spending_model),
+    withdrawal_strategy: normalizeStrategy(s.withdrawal_strategy),
     income_streams: (Array.isArray(s.income_streams) ? s.income_streams : [])
       .filter((x) => x && typeof x === "object")
       .map(normalizeStream),
@@ -129,6 +195,7 @@ export function normalizeRetirementPlan(raw) {
       swr_bp: clamp(int(a.swr_bp, DEFAULT_ASSUMPTIONS.swr_bp), 100, 1500),
     },
     target_success_pct: clamp(int(r.target_success_pct, 95), 50, 100),
+    tax: normalizeTax(r.tax),
     scenarios,
     active_scenario_id: active,
   };
@@ -200,7 +267,7 @@ export function scenarioInputs(plan, scenario, ctx) {
   const partner = plan.partner?.birth_year != null ? plan.partner : null;
   if (partner) people.push({ age: ctx.currentYear - partner.birth_year, endAge: partner.end_age });
   const savings = scenario.annual_savings ?? Math.max(0, ctx.actualSavings ?? 0);
-  return {
+  const inputs = {
     people,
     portfolio: Math.max(0, ctx.portfolio ?? 0) + (partner?.portfolio ?? 0),
     annualSavings: savings + (partner?.annual_savings ?? 0),
@@ -209,10 +276,80 @@ export function scenarioInputs(plan, scenario, ctx) {
     model: scenario.spending_model,
     incomes: scenario.income_streams
       .filter((s) => s.owner === "me" || partner)
-      .map((s) => ({ person: s.owner === "partner" ? 1 : 0, startAge: s.start_age, annual: s.annual, inflationAdjusted: s.inflation_adjusted })),
+      .map((s) => ({
+        person: s.owner === "partner" ? 1 : 0,
+        startAge: s.start_age,
+        annual: s.annual,
+        inflationAdjusted: s.inflation_adjusted,
+        kind: s.kind,
+      })),
     stockPct: plan.assumptions.stock_pct,
     expenseBp: plan.assumptions.expense_bp,
   };
+  if (!plan.tax.enabled) return inputs;
+
+  const buckets = planBuckets(plan, ctx, partner);
+  return {
+    ...inputs,
+    buckets,
+    mix: contributionMix(plan, buckets),
+    tax: {
+      status: plan.tax.filing_status ?? (partner ? "mfj" : "single"),
+      stateRate: plan.tax.state_rate_bp / 10000,
+      rmdAge: rmdStartAge(plan.me.birth_year),
+      strategy: scenario.withdrawal_strategy,
+    },
+  };
+}
+
+/** Add `value` cents with tax `treatment` to the bucket set `b` (mutates). */
+function addToBuckets(b, value, t) {
+  const v = Math.max(0, Math.round(value));
+  const basis = (x) => Math.round((x * t.basis_pct) / 100);
+  if (t.treatment === "taxable") {
+    b.tx += v;
+    b.txb += basis(v);
+  } else if (t.treatment === "roth") {
+    b.ro += v;
+    b.rob += basis(v);
+  } else if (t.treatment === "hsa") {
+    b.hs += v;
+  } else {
+    const roth = Math.round((v * t.roth_pct) / 100);
+    b.tr += v - roth;
+    b.ro += roth;
+    b.rob += basis(roth);
+  }
+}
+
+/**
+ * The portfolio split by tax treatment: each included account by its saved
+ * (or default) treatment, plus the partner's manual total. Without account
+ * detail (ctx.accounts) the whole portfolio counts as taxable cash.
+ */
+export function planBuckets(plan, ctx, partner = plan.partner) {
+  const b = { tx: 0, txb: 0, tr: 0, ro: 0, rob: 0, hs: 0 };
+  if (Array.isArray(ctx.accounts)) {
+    for (const a of ctx.accounts) addToBuckets(b, a.balance, treatmentFor(plan, a));
+  } else {
+    addToBuckets(b, ctx.portfolio ?? 0, { treatment: "taxable", roth_pct: 0, basis_pct: 100 });
+  }
+  if (partner?.portfolio) addToBuckets(b, partner.portfolio, plan.tax.partner_treatment);
+  return b;
+}
+
+/** An account's saved tax treatment, or the default for its type. */
+export function treatmentFor(plan, account) {
+  return plan.tax.accounts[account.id] ?? defaultTreatment(account.type);
+}
+
+/** Where savings go: the saved mix, else proportional to today's buckets. */
+export function contributionMix(plan, buckets) {
+  const m = plan.tax.contribution_mix;
+  if (m) return { tx: m.tx / 100, tr: m.tr / 100, ro: m.ro / 100, hs: m.hs / 100 };
+  const total = buckets.tx + buckets.tr + buckets.ro + buckets.hs;
+  if (!(total > 0)) return { tx: 1, tr: 0, ro: 0, hs: 0 };
+  return { tx: buckets.tx / total, tr: buckets.tr / total, ro: buckets.ro / total, hs: buckets.hs / total };
 }
 
 /**

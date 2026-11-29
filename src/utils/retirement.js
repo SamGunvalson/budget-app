@@ -10,7 +10,7 @@
 // Everything is in real terms (today's dollars) and integer cents; balances
 // are rounded to whole cents after every step. Each year: withdrawals (or
 // savings) happen at the start of the year, then the rebalanced portfolio
-// earns that year's return. No imports, so it is cheap to unit test.
+// earns that year's return.
 //
 // Engine inputs (already resolved from the saved plan, see retirementPlan.js):
 //   {
@@ -18,14 +18,25 @@
 //     portfolio,                           // cents now
 //     annualSavings,                       // cents added each year before retirement
 //     yearsToRetire,                       // whole years from now (0 = retired now)
-//     spending,                            // target annual spending in retirement (cents)
+//     spending,                            // after-tax annual spending in retirement (cents)
 //     model: { type: 'constant' }
 //          | { type: 'percent', rate_bp, floor_pct }
 //          | { type: 'guardrails', band_pct, adjust_pct, floor_pct },
-//     incomes: [{ person, startAge, annual, inflationAdjusted }],
+//     incomes: [{ person, startAge, annual, inflationAdjusted, kind }],
+//              // kind: 'social_security' | 'ordinary' (taxable pension) | 'none'
 //     stockPct,                            // 0–100
 //     expenseBp,                           // annual fund fees, basis points
+//
+//     // Optional taxes (see retirementTax.js). Without `tax` the portfolio is
+//     // one untaxed pot and spending is withdrawn directly.
+//     tax: { status: 'single' | 'mfj', stateRate, rmdAge,
+//            strategy: { type: 'conventional' | 'fill' | 'ladder', bracket_top } },
+//     buckets: { tx, txb, tr, ro, rob, hs },  // portfolio split by tax treatment
+//     mix: { tx, tr, ro, hs },               // where savings go (fractions)
 //   }
+
+import { rmdDivisor } from "../data/taxTables.js";
+import { bucketTotal, contribute, growBuckets, retiredYear } from "./retirementTax.js";
 
 const clampInt = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(n)));
 
@@ -42,18 +53,29 @@ export function fiNumber(spending, swrBp) {
 }
 
 /**
- * Real income (cents) in plan year `t` from the streams that have started.
- * Streams that are not inflation-adjusted lose value with `priceIndex`
- * (cumulative inflation since the plan began; 1 at year 0).
+ * Real income (cents) in plan year `t` from the streams that have started,
+ * split by tax character. Streams that are not inflation-adjusted lose value
+ * with `priceIndex` (cumulative inflation since the plan began; 1 at year 0).
  */
-export function incomeAt(inputs, t, priceIndex = 1) {
-  let total = 0;
+export function incomeParts(inputs, t, priceIndex = 1) {
+  const parts = { ss: 0, ordinary: 0, free: 0 };
   for (const s of inputs.incomes ?? []) {
     const person = inputs.people?.[s.person ?? 0];
     if (!person || person.age + t < s.startAge) continue;
-    total += s.inflationAdjusted === false ? s.annual / priceIndex : s.annual;
+    const amount = s.inflationAdjusted === false ? s.annual / priceIndex : s.annual;
+    const key = s.kind === "ordinary" ? "ordinary" : s.kind === "none" ? "free" : "ss";
+    parts[key] += amount;
   }
-  return Math.round(total);
+  parts.ss = Math.round(parts.ss);
+  parts.ordinary = Math.round(parts.ordinary);
+  parts.free = Math.round(parts.free);
+  return parts;
+}
+
+/** Total real income (cents) in plan year `t`. */
+export function incomeAt(inputs, t, priceIndex = 1) {
+  const p = incomeParts(inputs, t, priceIndex);
+  return p.ss + p.ordinary + p.free;
 }
 
 function portfolioReturn(inputs, row) {
@@ -61,15 +83,23 @@ function portfolioReturn(inputs, row) {
   return w * row.stocks + (1 - w) * row.bonds - (inputs.expenseBp ?? 0) / 10000;
 }
 
+const taxed = (inputs) => Boolean(inputs.tax && inputs.buckets);
+
+function initialBuckets(inputs) {
+  const b = inputs.buckets;
+  return { tx: b.tx ?? 0, txb: b.txb ?? 0, tr: b.tr ?? 0, ro: b.ro ?? 0, rob: b.rob ?? 0, hs: b.hs ?? 0 };
+}
+
 /**
  * One cycle of the plan against `rows` (one market year per plan year;
  * rows.length must be at least horizonYears(inputs)).
  *
- * Returns { balances, spends, failedAt, endBalance, minSpend }:
+ * Returns { balances, spends, taxes, failedAt, endBalance, minSpend, totalTax }:
  *  - balances[t]: balance at the start of year t, before that year's cash
  *    flow (balances[horizon] is the ending balance); 0 after a failure.
- *  - spends[t]: total real spending in retirement year t (null while saving).
- *  - failedAt: first year whose withdrawal the portfolio could not cover.
+ *  - spends[t]: after-tax spending in retirement year t (null while saving).
+ *  - taxes[t]: income tax plus early-withdrawal penalty paid in year t.
+ *  - failedAt: first year whose spending (and its tax) could not be covered.
  *  - minSpend: lowest yearly spending in retirement (matters for the
  *    percent and guardrails models, which cut spending instead of failing).
  */
@@ -80,21 +110,30 @@ export function runCycle(inputs, rows) {
   const target = Math.max(0, inputs.spending ?? 0);
   const balances = new Array(n + 1).fill(0);
   const spends = new Array(n).fill(null);
-  let balance = Math.max(0, Math.round(inputs.portfolio ?? 0));
+  const taxes = new Array(n).fill(0);
+  const withTax = taxed(inputs);
+  let buckets = withTax ? initialBuckets(inputs) : null;
+  let balance = withTax ? bucketTotal(buckets) : Math.max(0, Math.round(inputs.portfolio ?? 0));
+  const conversions = []; // Roth ladder: conversion amount by year, for the 5-year rule
   let priceIndex = 1;
   let failedAt = null;
   let minSpend = null;
   let prevSpend = target;
   let initialRate = null; // guardrails: first-year portfolio withdrawal rate
+  let totalTax = 0;
 
   for (let t = 0; t < n; t++) {
     balances[t] = balance;
     const row = rows[t];
+    const r = portfolioReturn(inputs, row);
     if (failedAt == null) {
       if (t < retireAt) {
-        balance += Math.max(0, Math.round(inputs.annualSavings ?? 0));
+        const savings = Math.max(0, Math.round(inputs.annualSavings ?? 0));
+        if (withTax) buckets = contribute(buckets, savings, inputs.mix ?? { tx: 1 });
+        else balance += savings;
       } else {
-        const income = incomeAt(inputs, t, priceIndex);
+        const parts = incomeParts(inputs, t, priceIndex);
+        const income = parts.ss + parts.ordinary + parts.free;
         let spend = target;
         if (model.type === "percent") {
           const rate = (model.rate_bp ?? 400) / 10000;
@@ -117,20 +156,58 @@ export function runCycle(inputs, rows) {
         }
         spends[t] = spend;
         minSpend = minSpend == null ? spend : Math.min(minSpend, spend);
-        const withdrawal = Math.max(0, spend - income);
-        if (withdrawal > balance) {
-          failedAt = t;
-          balance = 0;
+
+        if (withTax) {
+          const ages = inputs.people.map((p) => p.age + t);
+          const age = ages[0];
+          const divisor = age >= (inputs.tax.rmdAge ?? 75) ? rmdDivisor(age) : null;
+          const unseasoned = conversions.reduce((sum, c) => (t - c.t < 5 ? sum + c.amount : sum), 0);
+          const year = retiredYear(buckets, {
+            age,
+            people65: (inputs.tax.status === "mfj" ? ages : ages.slice(0, 1)).filter((a) => a >= 65).length,
+            status: inputs.tax.status,
+            stateRate: inputs.tax.stateRate ?? 0,
+            priceIndex,
+            spend,
+            income: parts,
+            strategy: inputs.tax.strategy,
+            rmd: divisor ? Math.round(buckets.tr / divisor) : 0,
+            unseasoned,
+          });
+          taxes[t] = year.tax + year.penalty;
+          if (year.failed) {
+            failedAt = t;
+            buckets = year.buckets;
+          } else {
+            totalTax += taxes[t];
+            buckets = year.buckets;
+            if (year.conversion > 0) conversions.push({ t, amount: year.conversion });
+          }
         } else {
-          balance -= withdrawal;
+          const withdrawal = Math.max(0, spend - income);
+          if (withdrawal > balance) {
+            failedAt = t;
+            balance = 0;
+          } else {
+            balance -= withdrawal;
+          }
         }
       }
-      if (failedAt == null) balance = Math.max(0, Math.round(balance * (1 + portfolioReturn(inputs, row))));
+      if (failedAt == null) {
+        if (withTax) {
+          buckets = growBuckets(buckets, r);
+          balance = bucketTotal(buckets);
+        } else {
+          balance = Math.max(0, Math.round(balance * (1 + r)));
+        }
+      } else {
+        balance = 0;
+      }
     }
     priceIndex *= 1 + (row?.cpi ?? 0);
   }
   balances[n] = balance;
-  return { balances, spends, failedAt, endBalance: balance, minSpend };
+  return { balances, spends, taxes, failedAt, endBalance: balance, minSpend, totalTax, buckets };
 }
 
 function percentile(sorted, p) {
@@ -175,13 +252,24 @@ export function runHistorical(inputs, data, { keepCycles = true } = {}) {
   }
   const ends = results.map((r) => r.endBalance).sort((a, b) => a - b);
   const spendMins = results.map((r) => r.minSpend).filter((v) => v != null);
+  const retireAt = clampInt(inputs.yearsToRetire ?? 0, 0, n);
+  const median = (values) => percentile([...values].sort((a, b) => a - b), 0.5);
+  const tax = taxed(inputs)
+    ? {
+        firstYear: median(results.map((r) => r.taxes[retireAt] ?? 0)),
+        lifetime: median(results.map((r) => r.totalTax)),
+        // Median tax by plan year, for the chart.
+        byYear: Array.from({ length: n }, (_, t) => (t < retireAt ? 0 : median(results.map((r) => r.taxes[t])))),
+      }
+    : null;
   return {
     cycles: results.length,
     successes,
     successRate: successes / results.length,
     horizon: n,
-    retireAt: clampInt(inputs.yearsToRetire ?? 0, 0, n),
+    retireAt,
     series,
+    tax,
     worstStartYear: worst.startYear,
     medianEnd: percentile(ends, 0.5),
     minEnd: ends[0],
@@ -246,7 +334,8 @@ export function earliestRetirement(inputs, data, target) {
  * need today to reach the FI number by `coastAge` with no further savings.
  */
 export function projectToFI(inputs, { realReturnBp, swrBp, coastAge = 65 }) {
-  const target = fiNumber(inputs.spending, swrBp);
+  const fi = taxedFiNumber(inputs, swrBp);
+  const target = fi.fiNumber;
   const r = (realReturnBp - (inputs.expenseBp ?? 0)) / 10000;
   const n = horizonYears(inputs);
   const series = [];
@@ -261,5 +350,54 @@ export function projectToFI(inputs, { realReturnBp, swrBp, coastAge = 65 }) {
   const me = inputs.people?.[0];
   const yearsToCoast = me ? Math.max(0, coastAge - me.age) : 0;
   const coastNumber = Math.round(target / Math.pow(1 + r, yearsToCoast));
-  return { fiNumber: target, yearsToFI, series, coastNumber, coastAge };
+  return { fiNumber: target, taxAtFI: fi.tax, yearsToFI, series, coastNumber, coastAge };
+}
+
+/**
+ * FI number that also covers the first retired year's taxes: spending plus
+ * the tax on withdrawing it from a portfolio of this size and mix, divided by
+ * the withdrawal rate. Without tax settings it is spending ÷ rate.
+ * Returns { fiNumber, tax } (tax: first-year tax + penalty at that size).
+ */
+export function taxedFiNumber(inputs, swrBp) {
+  let target = fiNumber(inputs.spending, swrBp);
+  if (!taxed(inputs) || target <= 0) return { fiNumber: target, tax: 0 };
+  const b = initialBuckets(inputs);
+  const total = bucketTotal(b);
+  const mix = inputs.mix ?? { tx: 1, tr: 0, ro: 0, hs: 0 };
+  const share = (k) => (total > 0 ? b[k] / total : mix[k] ?? 0);
+  const t = Math.max(0, inputs.yearsToRetire ?? 0);
+  const ages = inputs.people.map((p) => p.age + t);
+  let tax = 0;
+  for (let i = 0; i < 4; i++) {
+    const scaled = {
+      tx: target * share("tx"),
+      txb: total > 0 ? (target * share("tx") * (b.tx > 0 ? b.txb / b.tx : 1)) : target * share("tx"),
+      tr: target * share("tr"),
+      ro: target * share("ro"),
+      rob: total > 0 ? target * share("ro") * (b.ro > 0 ? b.rob / b.ro : 1) : target * share("ro"),
+      hs: target * share("hs"),
+    };
+    const year = retiredYear(scaled, {
+      age: ages[0],
+      people65: (inputs.tax.status === "mfj" ? ages : ages.slice(0, 1)).filter((a) => a >= 65).length,
+      status: inputs.tax.status,
+      stateRate: inputs.tax.stateRate ?? 0,
+      priceIndex: 1,
+      spend: inputs.spending,
+      income: incomeParts(inputs, t),
+      // Conversions are optional extra tax, not a cost of spending.
+      strategy: inputs.tax.strategy?.type === "ladder" ? { type: "conventional" } : inputs.tax.strategy,
+      rmd: 0,
+      unseasoned: 0,
+    });
+    tax = year.tax + year.penalty;
+    const next = fiNumber(inputs.spending + tax, swrBp);
+    if (Math.abs(next - target) < 100_00) {
+      target = next;
+      break;
+    }
+    target = next;
+  }
+  return { fiNumber: target, tax };
 }

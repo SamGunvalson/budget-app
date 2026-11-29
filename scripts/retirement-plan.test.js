@@ -153,3 +153,57 @@ test('percent input parsing', () => {
   assert.equal(formatBp(400), '4');
   assert.equal(formatBp(null), '');
 });
+
+test('tax settings normalize with sensible defaults', () => {
+  const plan = normalizeRetirementPlan({});
+  assert.equal(plan.tax.enabled, true);
+  assert.equal(plan.tax.filing_status, null);
+  assert.equal(plan.tax.state_rate_bp, 0);
+  assert.equal(plan.tax.contribution_mix, null);
+  assert.deepEqual(plan.scenarios[0].withdrawal_strategy, { type: 'conventional' });
+  const odd = normalizeRetirementPlan({
+    tax: { filing_status: 'x', state_rate_bp: 99999, contribution_mix: { tx: 50, tr: 20 }, accounts: { a: { treatment: 'bogus', basis_pct: 150 } } },
+    scenarios: [{ withdrawal_strategy: { type: 'fill', bracket_top: '99' }, income_streams: [{ name: 'Pension' }, { name: 'Social Security' }] }],
+  });
+  assert.equal(odd.tax.filing_status, null);
+  assert.equal(odd.tax.state_rate_bp, 1500);
+  assert.equal(odd.tax.contribution_mix, null); // must sum to 100
+  assert.deepEqual(odd.tax.accounts.a, { treatment: 'taxable', roth_pct: 0, basis_pct: 100 });
+  assert.deepEqual(odd.scenarios[0].withdrawal_strategy, { type: 'fill', bracket_top: '12' });
+  assert.deepEqual(odd.scenarios[0].income_streams.map((s) => s.kind), ['ordinary', 'social_security']);
+});
+
+test('scenarioInputs splits accounts into tax buckets', () => {
+  const plan = normalizeRetirementPlan({
+    me: { birth_year: 1990 },
+    partner: { birth_year: 1991, portfolio: 10_000_00 },
+    tax: {
+      state_rate_bp: 450,
+      accounts: { k: { treatment: 'traditional', roth_pct: 25, basis_pct: 40 }, r: { treatment: 'roth', basis_pct: 50 } },
+      partner_treatment: { treatment: 'hsa' },
+    },
+    scenarios: [{ id: 's', withdrawal_strategy: { type: 'ladder', bracket_top: '12' } }],
+  });
+  const ctx = {
+    currentYear: 2026, portfolio: 0, actualSpending: 40_000_00, actualSavings: 10_000_00,
+    accounts: [
+      { id: 'k', type: 'retirement', balance: 100_000_00 },
+      { id: 'r', type: 'retirement', balance: 20_000_00 },
+      { id: 'b', type: 'brokerage', balance: 50_000_00 },
+    ],
+  };
+  const inputs = scenarioInputs(plan, plan.scenarios[0], ctx);
+  // 401(k): 75k Traditional, 25k Roth (40% basis); Roth 20k (50% basis); brokerage default 60% basis; partner HSA.
+  assert.deepEqual(inputs.buckets, { tx: 50_000_00, txb: 30_000_00, tr: 75_000_00, ro: 45_000_00, rob: 20_000_00, hs: 10_000_00 });
+  assert.equal(inputs.tax.status, 'mfj');
+  assert.equal(inputs.tax.stateRate, 0.045);
+  assert.equal(inputs.tax.rmdAge, 75);
+  assert.deepEqual(inputs.tax.strategy, { type: 'ladder', bracket_top: '12' });
+  const total = 180_000_00;
+  assert.equal(inputs.mix.tr, 75_000_00 / total);
+
+  const off = scenarioInputs({ ...plan, tax: { ...plan.tax, enabled: false } }, plan.scenarios[0], ctx);
+  assert.equal(off.tax, undefined);
+  const fixedMix = scenarioInputs({ ...plan, tax: { ...plan.tax, contribution_mix: { tx: 0, tr: 50, ro: 50, hs: 0 } } }, plan.scenarios[0], ctx);
+  assert.deepEqual(fixedMix.mix, { tx: 0, tr: 0.5, ro: 0.5, hs: 0 });
+});

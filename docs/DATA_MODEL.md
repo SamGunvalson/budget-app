@@ -127,7 +127,18 @@ an optional manually entered `partner` (`name`, `birth_year`, `end_age`,
 null means the trailing-12-month actuals, nullable `retire_age` where null
 means solve for the earliest age meeting the target, `spending_model`
 `{ type: 'constant' | 'percent' | 'guardrails', ... }`, and `income_streams`
-`{ id, name, owner: 'me' | 'partner', start_age, annual, inflation_adjusted }`).
+`{ id, name, owner: 'me' | 'partner', start_age, annual, inflation_adjusted,
+kind: 'social_security' | 'ordinary' | 'none' }`), and a `withdrawal_strategy`
+`{ type: 'conventional' | 'fill' | 'ladder', bracket_top }` (bracket_top is
+`deduction`, `10`, `12`, `22` or `24`). `tax` holds `enabled`, `filing_status`
+(null = married filing jointly with a partner, else single), `state_rate_bp`,
+per-account `accounts` (`{ [account_id]: { treatment: 'taxable' |
+'traditional' | 'roth' | 'hsa', roth_pct, basis_pct } }`; unset accounts use
+the default for their type), the partner portfolio's `partner_treatment`, and
+`contribution_mix` (`{ tx, tr, ro, hs }` whole percents summing to 100, or null
+to split savings like today's balances). Federal figures live in
+[tax tables](../src/data/taxTables.js) and the yearly tax and withdrawal
+logic in [retirement tax](../src/utils/retirementTax.js).
 Amounts are cents in today's dollars. The backtest runs client-side in
 [retirement](../src/utils/retirement.js) against bundled annual market history
 ([historical returns](../src/data/historicalReturns.js)); see

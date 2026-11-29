@@ -30,6 +30,7 @@ import {
 // Recharts stays out of the page bundle until a chart renders.
 const HistoricalChart = lazy(() => import('../components/retirement/HistoricalChart'));
 const ProjectionChart = lazy(() => import('../components/retirement/ProjectionChart'));
+const TaxChart = lazy(() => import('../components/retirement/TaxChart'));
 
 const chartFallback = <div className="h-80 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-700/50" />;
 
@@ -76,9 +77,15 @@ export default function RetirementPage() {
 
   const results = useMemo(() => {
     if (!ready || actuals.isLoading || actuals.failed) return null;
-    const ctx = { currentYear, portfolio: actuals.portfolio, actualSpending: actuals.spending, actualSavings: actuals.savings };
+    const ctx = {
+      currentYear,
+      portfolio: actuals.portfolio,
+      accounts: actuals.included,
+      actualSpending: actuals.spending,
+      actualSavings: actuals.savings,
+    };
     return new Map(plan.scenarios.map((s) => [s.id, evaluateScenario(plan, s, ctx, HISTORICAL_RETURNS)]));
-  }, [ready, plan, actuals.isLoading, actuals.failed, actuals.portfolio, actuals.spending, actuals.savings, currentYear]);
+  }, [ready, plan, actuals.isLoading, actuals.failed, actuals.portfolio, actuals.included, actuals.spending, actuals.savings, currentYear]);
 
   // One draft per "New scenario" opening, so its id is stable while editing.
   const newDraft = useMemo(() => (dialog === 'new' ? newScenario('New scenario') : null), [dialog]);
@@ -201,6 +208,15 @@ export default function RetirementPage() {
               </p>
             </div>
           )}
+          {active.historical?.tax && (
+            <TaxChart
+              historical={active.historical}
+              age={active.age}
+              currentYear={currentYear}
+              spending={active.inputs.spending}
+              strategy={plan.scenarios.find((s) => s.id === activeId).withdrawal_strategy}
+            />
+          )}
           <ProjectionChart
             projection={active.projection}
             age={active.age}
@@ -254,6 +270,7 @@ export default function RetirementPage() {
             scenario={editing}
             isNew={dialog === 'new'}
             hasPartner={Boolean(plan.partner)}
+            taxEnabled={plan.tax.enabled}
             actuals={actuals}
             onSave={saveScenario}
             onDelete={plan.scenarios.length > 1 ? () => handleDelete(editing.id) : undefined}

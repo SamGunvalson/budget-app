@@ -1,5 +1,6 @@
 import { formatCurrency } from '../../utils/helpers';
 import { HISTORICAL_SOURCE } from '../../data/historicalReturns';
+import { TAX_YEAR } from '../../data/taxTables';
 import { formatRetireAt, formatSuccess, formatYears } from './retirementFormat';
 
 const TICK_MASK = 'repeating-linear-gradient(90deg, #000 0 calc(2.5% - 2px), transparent calc(2.5% - 2px) 2.5%)';
@@ -71,6 +72,9 @@ export default function FiSummary({ result, plan, currentYear }) {
             <div>
               <dt className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#d8e9d8]">FI number</dt>
               <dd className="mt-1 text-xl font-bold tabular-nums">{formatCurrency(fi, 'USD', { hideCents: true })}</dd>
+              {projection.taxAtFI > 0 && (
+                <dd className="mt-0.5 text-xs text-[#daeadc]">incl. {formatCurrency(projection.taxAtFI, 'USD', { hideCents: true })}/yr tax</dd>
+              )}
             </div>
           </dl>
         </div>
@@ -118,7 +122,8 @@ export default function FiSummary({ result, plan, currentYear }) {
         />
       </div>
       <p className="px-1 text-xs text-stone-500 dark:text-stone-400">
-        Backtested against US stock and bond returns {HISTORICAL_SOURCE.firstYear}–{HISTORICAL_SOURCE.lastYear} in today&apos;s dollars, before taxes.
+        Backtested against US stock and bond returns {HISTORICAL_SOURCE.firstYear}–{HISTORICAL_SOURCE.lastYear} in today&apos;s dollars,{' '}
+        {historical?.tax ? `with ${TAX_YEAR} federal tax brackets held level with inflation` : 'before taxes'}.
         Past markets don&apos;t guarantee future ones.
       </p>
     </div>

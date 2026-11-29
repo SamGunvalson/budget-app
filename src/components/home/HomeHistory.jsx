@@ -71,8 +71,10 @@ export function HomeEntryForm({ list, onAdd, onCancel, autoFocus = false }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-2">
-      <div className="grid gap-3 sm:grid-cols-[10rem_12rem_1fr_auto] sm:items-end">
+    <form onSubmit={handleSubmit} noValidate className="@container space-y-2">
+      {/* Container queries, not viewport breakpoints: the same form renders
+          inline in the history card and inside the narrow quick-add modal. */}
+      <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-[10rem_12rem_1fr_auto] @3xl:items-end">
         <div>
           <label htmlFor={`${uid}-date`} className={labelClass}>Date</label>
           <input id={`${uid}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
@@ -95,12 +97,12 @@ export function HomeEntryForm({ list, onAdd, onCancel, autoFocus = false }) {
           </div>
         </div>
         {spec.notePlaceholder ? (
-          <div>
+          <div className="@md:col-span-2 @3xl:col-span-1">
             <label htmlFor={`${uid}-note`} className={labelClass}>Note</label>
             <input id={`${uid}-note`} type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder={spec.notePlaceholder} className={inputClass} />
           </div>
-        ) : <div className="hidden sm:block" />}
-        <div className="flex gap-2">
+        ) : <div className="hidden @3xl:block" />}
+        <div className="flex justify-end gap-2 @md:col-span-2 @3xl:col-span-1">
           {onCancel && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}
           <Button variant="secondary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add'}</Button>
         </div>

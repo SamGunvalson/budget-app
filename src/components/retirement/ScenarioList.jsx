@@ -1,6 +1,6 @@
 import Button from '../common/Button';
 import { formatCurrency } from '../../utils/helpers';
-import { SPENDING_MODELS } from '../../utils/retirementPlan';
+import { SPENDING_MODELS, WITHDRAWAL_STRATEGIES } from '../../utils/retirementPlan';
 import { formatSuccess, sectionLabelClass } from './retirementFormat';
 
 /**
@@ -43,6 +43,7 @@ export default function ScenarioList({ scenarios, results, activeId, target, cur
                   <span className="mt-0.5 block text-xs text-stone-500 dark:text-stone-400">
                     {r?.retireSolved ? 'Earliest safe' : 'Retire'} {r?.unreachable ? '— not reached' : retireAge != null ? `at ${retireAge} (${currentYear + r.retireAt})` : ''}
                     {' · '}{SPENDING_MODELS[s.spending_model.type].label}
+                    {r?.historical?.tax && <>{' · '}{WITHDRAWAL_STRATEGIES[s.withdrawal_strategy.type].label}</>}
                   </span>
                   <span className="mt-3 flex items-end justify-between gap-3">
                     <span>
@@ -58,6 +59,11 @@ export default function ScenarioList({ scenarios, results, activeId, target, cur
                       <span className="block text-xs text-stone-500 dark:text-stone-400">
                         {s.annual_spending == null ? 'actual spending' : 'spending'}
                       </span>
+                      {r?.historical?.tax && (
+                        <span className="mt-1 block text-xs tabular-nums text-stone-500 dark:text-stone-400">
+                          {formatCurrency(r.historical.tax.lifetime, 'USD', { hideCents: true })} lifetime tax
+                        </span>
+                      )}
                     </span>
                   </span>
                 </button>

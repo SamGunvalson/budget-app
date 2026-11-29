@@ -52,7 +52,7 @@ export default function useRetirementActuals(accountIds) {
 
     return {
       candidates,
-      includedIds: included.map((a) => a.id),
+      included: included.map((a) => ({ id: a.id, type: a.type, balance: Math.max(0, a.balance) })),
       portfolio,
       spending: annual(summary.spending),
       savings: annual(summary.saved),
