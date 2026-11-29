@@ -22,7 +22,7 @@ function Shell({ width = 'max-w-6xl', children }) {
         </div>
         <div className="hidden border-t border-stone-200/60 desktop:block dark:border-stone-700/60">
           <div className="mx-auto flex max-w-6xl gap-6 px-4 py-3 sm:px-6">
-            {Array.from({ length: 6 }, (_, i) => (
+            {Array.from({ length: 7 }, (_, i) => (
               <div key={i} className={`h-4 w-20 ${shimmer}`} />
             ))}
           </div>
@@ -116,6 +116,21 @@ export function AccountsSkeleton() {
         <ListPanel rows={2} />
         <ListPanel rows={2} />
       </div>
+    </Shell>
+  );
+}
+
+export function RetirementSkeleton() {
+  return (
+    <Shell>
+      <HeaderSkeleton />
+      <HeroSkeleton height="h-56" />
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className={`h-28 ${panel}`} />
+        ))}
+      </div>
+      <div className={`h-80 ${panel}`} />
     </Shell>
   );
 }

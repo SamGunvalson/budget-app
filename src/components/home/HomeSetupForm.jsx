@@ -3,7 +3,8 @@ import Button from '../common/Button';
 import { formatCurrency, getTodayString } from '../../utils/helpers';
 import { computeMonthlyPI, costsAt } from '../../utils/amortization';
 import { formatRate, parseMoneyInput, parseRateInput, validateHome } from '../../utils/homeTracking';
-import { centsToField, errorClass, inputClass, labelClass } from './homeFormat';
+import { Field, Fieldset, MoneyInput } from '../common/FormFields';
+import { centsToField, inputClass } from './homeFormat';
 
 // Money fields: blank is allowed (null, or 0 where noted); anything that
 // isn't a plain amount is a field error, never a silent zero.
@@ -11,46 +12,6 @@ const MONEY_FIELDS = [
   'purchase_price', 'original_principal', 'monthly_pi_override', 'extra_monthly',
   'property_tax_annual', 'insurance_annual', 'pmi_monthly', 'hoa_monthly',
 ];
-
-function Field({ id, label, error, hint, children }) {
-  return (
-    <div>
-      <label htmlFor={id} className={labelClass}>{label}</label>
-      {children}
-      {hint && !error && <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">{hint}</p>}
-      {error && <p className={errorClass}>{error}</p>}
-    </div>
-  );
-}
-
-function MoneyInput({ id, value, onChange, placeholder = '0.00', ...rest }) {
-  return (
-    <div className="relative">
-      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-stone-400">$</span>
-      <input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${inputClass} pl-7`}
-        {...rest}
-      />
-    </div>
-  );
-}
-
-function Fieldset({ legend, children, aside }) {
-  return (
-    <fieldset className="space-y-4 rounded-xl border border-stone-200/60 p-4 dark:border-stone-700/60">
-      <legend className="px-1 text-sm font-semibold text-stone-800 dark:text-stone-200">{legend}</legend>
-      {aside}
-      {children}
-    </fieldset>
-  );
-}
 
 /**
  * Setup / edit form for a tracked home: purchase details, fixed-rate loan

@@ -117,6 +117,22 @@ schedule is computed client-side in
 [amortization](../src/utils/amortization.js). See
 [home tracking](../src/utils/homeTracking.js) for normalization.
 
+`retirement_plan` holds the Retirement page: `me` (`birth_year`, `end_age`),
+an optional manually entered `partner` (`name`, `birth_year`, `end_age`,
+`portfolio`, `annual_savings`; partner accounts are not readable under RLS),
+`account_ids` (null = every open `retirement`/`brokerage` account),
+`assumptions` (`stock_pct`, `expense_bp`, `projection_real_return_bp`,
+`swr_bp`; basis points), `target_success_pct`, `active_scenario_id`, and
+`scenarios` (`id`, `name`, nullable `annual_spending`/`annual_savings` where
+null means the trailing-12-month actuals, nullable `retire_age` where null
+means solve for the earliest age meeting the target, `spending_model`
+`{ type: 'constant' | 'percent' | 'guardrails', ... }`, and `income_streams`
+`{ id, name, owner: 'me' | 'partner', start_age, annual, inflation_adjusted }`).
+Amounts are cents in today's dollars. The backtest runs client-side in
+[retirement](../src/utils/retirement.js) against bundled annual market history
+([historical returns](../src/data/historicalReturns.js)); see
+[retirement plan](../src/utils/retirementPlan.js) for normalization.
+
 Quick templates store label/description/payee, account/category IDs,
 `is_income`, and optional `is_split`, `split_method`, `split_payer`,
 `split_partner_share_pct`. Amount is entered when posting, not saved in the
@@ -521,6 +537,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.11
+**Document version**: 3.12
 
-**Last updated**: 2026-11-28
+**Last updated**: 2026-11-29
