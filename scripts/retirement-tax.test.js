@@ -5,11 +5,13 @@ import {
   contribute,
   deduction,
   fillCeiling,
+  growBuckets,
   incomeTax,
   retiredYear,
+  seniorDeduction,
   taxableSocialSecurity,
 } from '../src/utils/retirementTax.js';
-import { runCycle, runHistorical, taxedFiNumber } from '../src/utils/retirement.js';
+import { householdAt, incomeParts, rmdDue, runCycle, runHistorical, taxedFiNumber } from '../src/utils/retirement.js';
 import { rmdDivisor, rmdStartAge } from '../src/data/taxTables.js';
 import { HISTORICAL_RETURNS } from '../src/data/historicalReturns.js';
 
@@ -84,10 +86,14 @@ test('before 59½ Traditional withdrawals pay the 10% penalty; taxable and Roth 
   assert.equal(ordered.buckets.ro, 90_000_00); // $10k of basis covers the rest
   assert.equal(ordered.buckets.tr, 500_000_00); // penalized Traditional untouched
   assert.equal(ordered.penalty, 0);
-  // Unseasoned conversions are not usable early.
-  const locked = retiredYear({ ...empty, tr: 500_000_00, ro: 100_000_00, rob: 100_000_00 }, year({ age: 50, people65: 0, unseasoned: 100_000_00 }));
-  assert.equal(locked.buckets.ro, 100_000_00);
-  assert.ok(locked.penalty > 0);
+  // Conversions under 5 years old pay only the 10% penalty (no second income
+  // tax), which still beats taxed-and-penalized Traditional money.
+  const young = retiredYear({ ...empty, tr: 500_000_00, ro: 100_000_00, rob: 100_000_00 }, year({ age: 50, people65: 0, unseasoned: 100_000_00 }));
+  assert.equal(young.tax, 0);
+  assert.equal(young.buckets.tr, 500_000_00);
+  assert.equal(young.buckets.ro, 100_000_00 - 44_444_44);
+  assert.equal(young.penalty, 4_444_44);
+  assert.equal(young.unseasonedUsed, 44_444_44);
 });
 
 test('bracket filling draws Traditional up to the bracket before taxable', () => {
@@ -164,4 +170,64 @@ test('the FI number grows to cover tax on Traditional withdrawals', () => {
   const trad = taxedFiNumber(withTax({ ...empty, tr: 1_000_000_00 }), 400);
   assert.ok(trad.fiNumber > 1_050_000_00 && trad.fiNumber < 1_200_000_00, `got ${trad.fiNumber}`);
   assert.ok(trad.tax > 0);
+});
+
+// ── Review regressions ──────────────────────────────────────────────────────
+
+test('high marginal rates still converge instead of failing a rich portfolio', () => {
+  const r = retiredYear({ ...empty, tr: 10_000_000_00 }, year({ age: 50, people65: 0, stateRate: 0.05, spend: 150_000_00 }));
+  assert.equal(r.failed, false);
+  const withdrawn = 10_000_000_00 - r.buckets.tr;
+  const net = withdrawn - r.tax - r.penalty + r.buckets.tx; // any overshoot is reinvested in taxable
+  assert.ok(net - 150_000_00 >= 0 && withdrawn - r.tax - r.penalty >= 150_000_00 - 1);
+  assert.ok(withdrawn > 220_000_00 && withdrawn < 235_000_00, `withdrew ${withdrawn}`);
+});
+
+test('cost basis is nominal, so inflation-only gains are taxable', () => {
+  const grown = growBuckets({ ...empty, tx: 100_000_00, txb: 100_000_00, ro: 50_000_00, rob: 50_000_00 }, 0, 0.1);
+  assert.equal(grown.tx, 100_000_00);
+  assert.equal(grown.txb, 90_909_09); // $9,090.91 of gain in today's dollars
+  assert.equal(grown.rob, 45_454_55);
+});
+
+test('the 2025–2028 senior deduction applies with its phase-out and expiry', () => {
+  const tax = (o) => incomeTax({ ordinary: 24_150_00, status: 'single', people65: 1, ...o }).federal;
+  assert.equal(tax({ calendarYear: 2026 }), 0);
+  assert.equal(tax({ calendarYear: 2029 }), 60_000);
+  assert.equal(seniorDeduction({ status: 'single', people65: 1, magi: 50_000_00, calendarYear: 2026 }), 6_000_00);
+  // 6% of the $25k over $75k = $1,500 off each person's $6,000.
+  assert.equal(seniorDeduction({ status: 'single', people65: 1, magi: 100_000_00, calendarYear: 2026 }), 4_500_00);
+  assert.equal(seniorDeduction({ status: 'mfj', people65: 2, magi: 175_000_00, calendarYear: 2027 }), 9_000_00);
+  assert.equal(seniorDeduction({ status: 'single', people65: 1, magi: 200_000_00, calendarYear: 2026 }), 0);
+});
+
+test('the FI number includes RMDs due at the retirement age', () => {
+  const old = { ...withTax({ ...empty, tr: 1_000_000_00 }), people: [{ age: 85, endAge: 95 }] };
+  const fi = taxedFiNumber(old, 400);
+  const noRmd = retiredYear({ ...empty, tr: fi.fiNumber }, year({ age: 85 }));
+  const rmd = retiredYear({ ...empty, tr: fi.fiNumber }, year({ age: 85, rmd: rmdDue(old, 85, fi.fiNumber) }));
+  assert.ok(rmd.tax > noRmd.tax);
+  assert.ok(Math.abs(fi.tax - rmd.tax) < 100_00, `fi tax ${fi.tax} vs ${rmd.tax}`);
+});
+
+test('after a death: streams stop, survivor keeps the larger Social Security, filing becomes single', () => {
+  const inputs = {
+    people: [{ age: 80, endAge: 82 }, { age: 70, endAge: 95 }],
+    tax: { status: 'mfj' },
+    startYear: 2026,
+    incomes: [
+      { person: 0, startAge: 65, annual: 30_000_00, inflationAdjusted: true, kind: 'social_security' },
+      { person: 0, startAge: 65, annual: 10_000_00, inflationAdjusted: true, kind: 'ordinary' },
+      { person: 1, startAge: 67, annual: 12_000_00, inflationAdjusted: true, kind: 'social_security' },
+    ],
+  };
+  assert.deepEqual(incomeParts(inputs, 1), { ss: 42_000_00, ordinary: 10_000_00, free: 0 });
+  assert.deepEqual(incomeParts(inputs, 2), { ss: 30_000_00, ordinary: 0, free: 0 });
+  assert.equal(householdAt(inputs, 1).status, 'mfj');
+  assert.equal(householdAt(inputs, 1).people65, 2);
+  const after = householdAt(inputs, 2);
+  assert.equal(after.status, 'single');
+  assert.equal(after.age, 72);
+  assert.equal(after.people65, 1);
+  assert.equal(after.calendarYear, 2028);
 });

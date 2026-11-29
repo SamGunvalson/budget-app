@@ -29,6 +29,7 @@
 //
 //     // Optional taxes (see retirementTax.js). Without `tax` the portfolio is
 //     // one untaxed pot and spending is withdrawn directly.
+//     startYear,                           // calendar year of plan year 0 (tax rules that expire)
 //     tax: { status: 'single' | 'mfj', stateRate, rmdAge,
 //            strategy: { type: 'conventional' | 'fill' | 'ladder', bracket_top } },
 //     buckets: { tx, txb, tr, ro, rob, hs },  // portfolio split by tax treatment
@@ -52,24 +53,73 @@ export function fiNumber(spending, swrBp) {
   return Math.round((Math.max(0, spending) * 10000) / swrBp);
 }
 
+/** Whether person `i` is still alive in plan year `t` (the plan runs to their end age). */
+export function aliveAt(inputs, i, t) {
+  const p = inputs.people?.[i];
+  return Boolean(p) && p.age + t < p.endAge;
+}
+
 /**
  * Real income (cents) in plan year `t` from the streams that have started,
  * split by tax character. Streams that are not inflation-adjusted lose value
  * with `priceIndex` (cumulative inflation since the plan began; 1 at year 0).
+ *
+ * A stream stops when its owner reaches their end age. Social Security
+ * continues as a survivor benefit: from 60, the surviving partner receives
+ * the larger of their own benefit and the deceased partner's.
  */
 export function incomeParts(inputs, t, priceIndex = 1) {
   const parts = { ss: 0, ordinary: 0, free: 0 };
+  const people = inputs.people ?? [];
+  const ownSS = people.map(() => 0);
+  const deceasedSS = people.map(() => 0);
   for (const s of inputs.incomes ?? []) {
-    const person = inputs.people?.[s.person ?? 0];
-    if (!person || person.age + t < s.startAge) continue;
+    const i = s.person ?? 0;
+    const person = people[i];
+    if (!person) continue;
     const amount = s.inflationAdjusted === false ? s.annual / priceIndex : s.annual;
-    const key = s.kind === "ordinary" ? "ordinary" : s.kind === "none" ? "free" : "ss";
-    parts[key] += amount;
+    const alive = aliveAt(inputs, i, t);
+    if (s.kind === "ordinary" || s.kind === "none") {
+      if (alive && person.age + t >= s.startAge) parts[s.kind === "ordinary" ? "ordinary" : "free"] += amount;
+    } else if (alive) {
+      if (person.age + t >= s.startAge) ownSS[i] += amount;
+    } else if (s.startAge < person.endAge) {
+      deceasedSS[i] += amount;
+    }
   }
+  people.forEach((p, i) => {
+    if (!aliveAt(inputs, i, t)) return;
+    const survivorOf = people.findIndex((_, j) => j !== i && deceasedSS[j] > 0);
+    parts.ss += survivorOf >= 0 && p.age + t >= 60 ? Math.max(ownSS[i], deceasedSS[survivorOf]) : ownSS[i];
+  });
   parts.ss = Math.round(parts.ss);
   parts.ordinary = Math.round(parts.ordinary);
   parts.free = Math.round(parts.free);
   return parts;
+}
+
+/**
+ * Tax situation of plan year `t`: the age that governs penalties and RMDs
+ * (the first person still alive), the filing status (single once a partner
+ * has died), the number of living people aged 65+, and the calendar year.
+ */
+export function householdAt(inputs, t) {
+  const alive = (inputs.people ?? []).map((p, i) => (aliveAt(inputs, i, t) ? p.age + t : null)).filter((a) => a != null);
+  const status = inputs.tax?.status === "mfj" && alive.length > 1 ? "mfj" : "single";
+  const ages = status === "mfj" ? alive : alive.slice(0, 1);
+  return {
+    age: alive[0] ?? (inputs.people?.[0]?.age ?? 0) + t,
+    status,
+    people65: ages.filter((a) => a >= 65).length,
+    calendarYear: inputs.startYear == null ? null : inputs.startYear + t,
+  };
+}
+
+/** Required minimum distribution (cents) due at `age` on a Traditional balance. */
+export function rmdDue(inputs, age, traditional) {
+  if (!(traditional > 0) || age < (inputs.tax?.rmdAge ?? 75)) return 0;
+  const divisor = rmdDivisor(age);
+  return divisor ? Math.round(traditional / divisor) : 0;
 }
 
 /** Total real income (cents) in plan year `t`. */
@@ -158,20 +208,19 @@ export function runCycle(inputs, rows) {
         minSpend = minSpend == null ? spend : Math.min(minSpend, spend);
 
         if (withTax) {
-          const ages = inputs.people.map((p) => p.age + t);
-          const age = ages[0];
-          const divisor = age >= (inputs.tax.rmdAge ?? 75) ? rmdDivisor(age) : null;
+          const hh = householdAt(inputs, t);
           const unseasoned = conversions.reduce((sum, c) => (t - c.t < 5 ? sum + c.amount : sum), 0);
           const year = retiredYear(buckets, {
-            age,
-            people65: (inputs.tax.status === "mfj" ? ages : ages.slice(0, 1)).filter((a) => a >= 65).length,
-            status: inputs.tax.status,
+            age: hh.age,
+            people65: hh.people65,
+            status: hh.status,
+            calendarYear: hh.calendarYear,
             stateRate: inputs.tax.stateRate ?? 0,
             priceIndex,
             spend,
             income: parts,
             strategy: inputs.tax.strategy,
-            rmd: divisor ? Math.round(buckets.tr / divisor) : 0,
+            rmd: rmdDue(inputs, hh.age, buckets.tr),
             unseasoned,
           });
           taxes[t] = year.tax + year.penalty;
@@ -181,10 +230,20 @@ export function runCycle(inputs, rows) {
           } else {
             totalTax += taxes[t];
             buckets = year.buckets;
+            // Conversions withdrawn early come out oldest first.
+            let used = year.unseasonedUsed;
+            for (const c of conversions) {
+              if (used <= 0) break;
+              if (t - c.t >= 5) continue;
+              const take = Math.min(c.amount, used);
+              c.amount -= take;
+              used -= take;
+            }
             if (year.conversion > 0) conversions.push({ t, amount: year.conversion });
           }
         } else {
-          const withdrawal = Math.max(0, spend - income);
+          // Negative when income exceeds spending: the surplus is invested.
+          const withdrawal = spend - income;
           if (withdrawal > balance) {
             failedAt = t;
             balance = 0;
@@ -195,7 +254,10 @@ export function runCycle(inputs, rows) {
       }
       if (failedAt == null) {
         if (withTax) {
-          buckets = growBuckets(buckets, r);
+          const cpi = row?.cpi ?? 0;
+          buckets = growBuckets(buckets, r, cpi);
+          // Conversion amounts are nominal too.
+          for (const c of conversions) c.amount = Math.round(c.amount / (1 + cpi));
           balance = bucketTotal(buckets);
         } else {
           balance = Math.max(0, Math.round(balance * (1 + r)));
@@ -284,17 +346,24 @@ const successRate = (inputs, data) => runHistorical(inputs, data, { keepCycles: 
 
 /**
  * Highest annual spending (to the nearest $100) whose historical success rate
- * is at least `target` (0–1). Returns 0 when even no spending fails (it can't
- * with a non-negative portfolio) or null when the history is too short.
+ * is at least `target` (0–1). Returns 0 when even no spending fails, and null
+ * when the history is too short or no maximum exists (percent-of-portfolio
+ * spending, or success that doesn't depend on spending).
  */
 export function solveMaxSpending(inputs, data, target) {
   if (data.length < horizonYears(inputs)) return null;
+  // Percent-of-portfolio spending is set by the balance, not the target, so
+  // there is no maximum target to find.
+  if (inputs.model?.type === "percent") return null;
   const STEP = 100_00;
+  const CAP = 1_000_000_000_00;
   const ok = (spending) => successRate({ ...inputs, spending }, data) >= target;
   if (!ok(0)) return 0;
   let lo = 0;
   let hi = 10_000_00;
-  while (ok(hi) && hi < 1_000_000_000_00) {
+  while (ok(hi)) {
+    // Success that never depends on spending means there is no maximum.
+    if (hi >= CAP) return null;
     lo = hi;
     hi *= 2;
   }
@@ -367,7 +436,7 @@ export function taxedFiNumber(inputs, swrBp) {
   const mix = inputs.mix ?? { tx: 1, tr: 0, ro: 0, hs: 0 };
   const share = (k) => (total > 0 ? b[k] / total : mix[k] ?? 0);
   const t = Math.max(0, inputs.yearsToRetire ?? 0);
-  const ages = inputs.people.map((p) => p.age + t);
+  const hh = householdAt(inputs, t);
   let tax = 0;
   for (let i = 0; i < 4; i++) {
     const scaled = {
@@ -379,16 +448,17 @@ export function taxedFiNumber(inputs, swrBp) {
       hs: target * share("hs"),
     };
     const year = retiredYear(scaled, {
-      age: ages[0],
-      people65: (inputs.tax.status === "mfj" ? ages : ages.slice(0, 1)).filter((a) => a >= 65).length,
-      status: inputs.tax.status,
+      age: hh.age,
+      people65: hh.people65,
+      status: hh.status,
+      calendarYear: hh.calendarYear,
       stateRate: inputs.tax.stateRate ?? 0,
       priceIndex: 1,
       spend: inputs.spending,
       income: incomeParts(inputs, t),
       // Conversions are optional extra tax, not a cost of spending.
       strategy: inputs.tax.strategy?.type === "ladder" ? { type: "conventional" } : inputs.tax.strategy,
-      rmd: 0,
+      rmd: rmdDue(inputs, hh.age, scaled.tr),
       unseasoned: 0,
     });
     tax = year.tax + year.penalty;

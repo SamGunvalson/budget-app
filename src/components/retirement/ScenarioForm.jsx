@@ -143,11 +143,11 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, taxEnabled, 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="sc-spending" label="Spending in retirement, after tax (per year)" error={errors.spending}
             hint={`Blank uses ${fromHistory}: ${formatCurrency(actuals.spending, 'USD', { hideCents: true })}`}>
-            <MoneyInput id="sc-spending" value={form.spending} onChange={set('spending')} placeholder={centsToField(actuals.spending) || '0'} />
+            <MoneyInput id="sc-spending" value={form.spending} onChange={set('spending')} placeholder="Use actual" />
           </Field>
           <Field id="sc-savings" label="Invested per year until then" error={errors.savings}
             hint={`Blank uses ${fromHistory}: ${formatCurrency(actuals.savings, 'USD', { hideCents: true })}. Add payroll 401(k) contributions if they skip your accounts.`}>
-            <MoneyInput id="sc-savings" value={form.savings} onChange={set('savings')} placeholder={centsToField(actuals.savings) || '0'} />
+            <MoneyInput id="sc-savings" value={form.savings} onChange={set('savings')} placeholder="Use actual" />
           </Field>
           <Field id="sc-retire" label="Retire at age" error={errors.retire_age} hint="Blank finds the earliest age that meets your target">
             <input id="sc-retire" type="text" inputMode="numeric" value={form.retire_age} onChange={(e) => set('retire_age')(e.target.value)} placeholder="Earliest safe" className={inputClass} />

@@ -285,6 +285,7 @@ export function scenarioInputs(plan, scenario, ctx) {
       })),
     stockPct: plan.assumptions.stock_pct,
     expenseBp: plan.assumptions.expense_bp,
+    startYear: ctx.currentYear,
   };
   if (!plan.tax.enabled) return inputs;
 

@@ -15,27 +15,10 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseCsvText } from "../src/utils/csvParser.js";
 
 // Column positions in the Data sheet (stable across Shiller's 2015+ layout).
 const COL = { date: 0, cpi: 4, realTotalReturnPrice: 9, realTotalBondReturns: 18 };
-
-function parseCsvLine(line) {
-  const out = [];
-  let cur = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quoted) {
-      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
-      else if (ch === '"') quoted = false;
-      else cur += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ",") { out.push(cur); cur = ""; }
-    else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
 
 const num = (v) => {
   const n = Number(String(v ?? "").trim());
@@ -44,8 +27,7 @@ const num = (v) => {
 
 export function annualReturnsFromCsv(text) {
   const january = new Map();
-  for (const line of text.split(/\r?\n/)) {
-    const cells = parseCsvLine(line);
+  for (const cells of parseCsvText(text)) {
     const date = num(cells[COL.date]);
     if (date == null || date < 1800) continue;
     const year = Math.floor(date);

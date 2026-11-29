@@ -71,15 +71,17 @@ export function HomeEntryForm({ list, onAdd, onCancel, autoFocus = false }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="@container space-y-2">
-      {/* Container queries, not viewport breakpoints: the same form renders
-          inline in the history card and inside the narrow quick-add modal. */}
-      <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-[10rem_12rem_1fr_auto] @3xl:items-end">
-        <div>
+    <form onSubmit={handleSubmit} noValidate className="space-y-2">
+      {/* A wrapping row rather than container queries: the same form renders
+          inline in the history card and inside the narrow quick-add dialog,
+          and container queries in a top-layer <dialog> can match the wrong
+          width in some browsers. Fields wrap to the next line as space runs out. */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-36 flex-1 basis-36">
           <label htmlFor={`${uid}-date`} className={labelClass}>Date</label>
           <input id={`${uid}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
         </div>
-        <div>
+        <div className="min-w-40 flex-1 basis-40">
           <label htmlFor={`${uid}-amount`} className={labelClass}>{spec.amountLabel}</label>
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-stone-400">$</span>
@@ -96,13 +98,13 @@ export function HomeEntryForm({ list, onAdd, onCancel, autoFocus = false }) {
             />
           </div>
         </div>
-        {spec.notePlaceholder ? (
-          <div className="@md:col-span-2 @3xl:col-span-1">
+        {spec.notePlaceholder && (
+          <div className="min-w-48 flex-[2] basis-56">
             <label htmlFor={`${uid}-note`} className={labelClass}>Note</label>
             <input id={`${uid}-note`} type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder={spec.notePlaceholder} className={inputClass} />
           </div>
-        ) : <div className="hidden @3xl:block" />}
-        <div className="flex justify-end gap-2 @md:col-span-2 @3xl:col-span-1">
+        )}
+        <div className="ml-auto flex shrink-0 gap-2">
           {onCancel && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}
           <Button variant="secondary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add'}</Button>
         </div>

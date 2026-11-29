@@ -15,8 +15,11 @@
 // bucket holds the same stock/bond mix; no tax drag on dividends while
 // invested; ages for penalties and RMDs are the primary person's; the state
 // tax is a flat rate on income above the standard deduction, excluding
-// Social Security; Roth withdrawals before 59½ beyond seasoned basis are
-// taxed and penalized like earnings.
+// Social Security. Before 59½, Roth conversions under 5 years old pay only
+// the 10% penalty and Roth earnings pay tax and the penalty.
+//
+// Cost basis is nominal, so in today's dollars it shrinks with inflation
+// every year (growBuckets); inflation-only gains are taxed when sold.
 
 import {
   AGE_65_DEDUCTION,
@@ -26,6 +29,7 @@ import {
   NIIT,
   PENALTY_FREE_AGE,
   SS_THRESHOLDS,
+  SENIOR_DEDUCTION,
   STANDARD_DEDUCTION,
   FILL_TARGETS,
 } from '../data/taxTables.js';
@@ -65,13 +69,28 @@ export function deduction(status, people65 = 0) {
 }
 
 /**
+ * The 2025–2028 senior deduction for `people65` people at this MAGI (cents),
+ * or 0 outside those tax years. Each person's $6,000 is reduced by 6% of
+ * MAGI above the (unindexed) threshold, so both shrink in real terms.
+ */
+export function seniorDeduction({ status, people65, magi, calendarYear, priceIndex = 1 }) {
+  const s = SENIOR_DEDUCTION;
+  if (!(people65 > 0) || calendarYear == null || calendarYear < s.firstYear || calendarYear > s.lastYear) return 0;
+  const reduction = s.phaseOutRate * Math.max(0, magi - s.threshold[status] / priceIndex);
+  return people65 * Math.max(0, s.amount / priceIndex - reduction);
+}
+
+/**
  * Federal + state income tax for one year (cents, rounded).
  * ordinary: wages/pensions/Traditional withdrawals/conversions; gains: realized
- * long-term gains; ss: Social Security benefits received.
+ * long-term gains; ss: Social Security benefits received; calendarYear: the
+ * tax year (for the temporary senior deduction; omit to leave it out).
  */
-export function incomeTax({ ordinary = 0, gains = 0, ss = 0, status = 'single', people65 = 0, stateRate = 0, priceIndex = 1 }) {
+export function incomeTax({ ordinary = 0, gains = 0, ss = 0, status = 'single', people65 = 0, stateRate = 0, priceIndex = 1, calendarYear = null }) {
   const taxableSS = taxableSocialSecurity(ss, ordinary + gains, status, priceIndex);
-  const ded = deduction(status, people65);
+  const ded =
+    deduction(status, people65) +
+    seniorDeduction({ status, people65, magi: ordinary + gains + taxableSS, calendarYear, priceIndex });
   const ordinaryIncome = ordinary + taxableSS;
   const taxableIncome = Math.max(0, ordinaryIncome + gains - ded);
   const ordinaryTaxable = Math.max(0, ordinaryIncome - ded);
@@ -107,7 +126,7 @@ export function fillCeiling(strategy, status, people65) {
  */
 function draw(b, need, ctx, taxableSSEst) {
   const avail = { ...b };
-  const d = { tr: 0, trPenalized: 0, tx: 0, gains: 0, roFree: 0, roBasis: 0, roEarn: 0, hs: 0, rmd: 0 };
+  const d = { tr: 0, trPenalized: 0, tx: 0, gains: 0, roFree: 0, roBasis: 0, roConv: 0, roEarn: 0, hs: 0, rmd: 0 };
   let rem = need;
   const early = ctx.age < PENALTY_FREE_AGE;
 
@@ -154,11 +173,17 @@ function draw(b, need, ctx, taxableSSEst) {
   }
   takeTaxable();
   if (early) {
-    const seasoned = Math.max(0, Math.min(avail.ro, avail.rob - ctx.unseasoned));
-    const a = take('ro', seasoned);
+    // Roth ordering: contributions and seasoned conversions (tax- and
+    // penalty-free), then conversions under 5 years old (10% penalty, no
+    // tax), then earnings (tax and penalty).
+    const unseasoned = Math.max(0, Math.min(ctx.unseasoned, avail.rob));
+    const a = take('ro', Math.max(0, avail.rob - unseasoned));
     d.roBasis += a;
     avail.rob -= a;
     takeHsa();
+    const c = take('ro', Math.min(unseasoned, avail.rob));
+    d.roConv += c;
+    avail.rob -= c;
     takeTraditional(Infinity);
     const e = take('ro', Infinity);
     d.roEarn += e;
@@ -183,23 +208,17 @@ export function retiredYear(b, ctx) {
   const incomeCash = ctx.income.ss + ctx.income.ordinary + ctx.income.free;
   const fillTop = fillCeiling(ctx.strategy, ctx.status, ctx.people65);
   const full = { ...ctx, fillTop };
-  let taxEst = 0;
-  let penaltyEst = 0;
+
+  // Withdraw `need`, then work out the year's tax on it.
   let ssEst = 0;
-  let res;
-  let conversion = 0;
-  let tax;
-  let penalty;
-  for (let i = 0; i < 12; i++) {
-    const need = ctx.spend - incomeCash + taxEst + penaltyEst;
-    res = draw(b, need, full, ssEst);
+  const evaluate = (need) => {
+    const res = draw(b, need, full, ssEst);
     const ordinary = ctx.income.ordinary + res.d.tr + res.d.roEarn;
-    conversion = 0;
+    let conversion = 0;
     if (ctx.strategy?.type === 'ladder') {
-      const room = fillTop - (ordinary + ssEst);
-      conversion = Math.max(0, Math.min(res.avail.tr, Math.round(room)));
+      conversion = Math.max(0, Math.min(res.avail.tr, Math.round(fillTop - (ordinary + ssEst))));
     }
-    tax = incomeTax({
+    const tax = incomeTax({
       ordinary: ordinary + conversion,
       gains: res.d.gains,
       ss: ctx.income.ss,
@@ -207,32 +226,48 @@ export function retiredYear(b, ctx) {
       people65: ctx.people65,
       stateRate: ctx.stateRate,
       priceIndex: ctx.priceIndex,
+      calendarYear: ctx.calendarYear,
     });
-    penalty = Math.round(EARLY_PENALTY * (res.d.trPenalized + res.d.roEarn));
     ssEst = tax.taxableSS;
-    const settled = Math.abs(tax.total + penalty - taxEst - penaltyEst) < 100;
-    taxEst = tax.total;
-    penaltyEst = penalty;
-    if (settled) break;
+    const penalty = Math.round(EARLY_PENALTY * (res.d.trPenalized + res.d.roConv + res.d.roEarn));
+    const d = res.d;
+    const cash = d.tr + d.tx + d.roFree + d.roBasis + d.roConv + d.roEarn + d.hs + incomeCash;
+    return { res, conversion, tax, penalty, leftover: cash - ctx.spend - tax.total - penalty };
+  };
+
+  // Fixed point: withdraw spending plus last pass's tax. It converges from
+  // below at the marginal rate, so stop once it settles to the cent.
+  let need = ctx.spend - incomeCash;
+  let step = evaluate(need);
+  for (let i = 0; i < 60 && step.res.short === 0; i++) {
+    const nextNeed = ctx.spend - incomeCash + step.tax.total + step.penalty;
+    if (Math.abs(nextNeed - need) < 1) break;
+    need = nextNeed;
+    step = evaluate(need);
+  }
+  // If it is still short (very high marginal rates converge slowly), overshoot:
+  // the combined marginal rate is far below 70%, so withdrawing the shortfall
+  // ÷ 0.3 more always covers it, and the extra is reinvested below.
+  for (let i = 0; i < 20 && step.res.short === 0 && step.leftover < 0; i++) {
+    need += Math.ceil(-step.leftover / 0.3);
+    step = evaluate(need);
   }
 
-  const { d, avail } = res;
-  const cash = d.tr + d.tx + d.roFree + d.roBasis + d.roEarn + d.hs + incomeCash;
-  const leftover = cash - ctx.spend - tax.total - penalty;
-  if (res.short > 0 || leftover < -100) {
-    return { buckets: { tx: 0, txb: 0, tr: 0, ro: 0, rob: 0, hs: 0 }, tax: tax.total, penalty, failed: true, conversion: 0 };
+  const { res, conversion, tax, penalty, leftover } = step;
+  if (res.short > 0 || leftover < 0) {
+    return { buckets: { tx: 0, txb: 0, tr: 0, ro: 0, rob: 0, hs: 0 }, tax: tax.total, penalty, failed: true, conversion: 0, unseasonedUsed: 0 };
   }
-  const next = { ...avail };
+  const next = { ...res.avail };
   next.tr -= conversion;
   next.ro += conversion;
   next.rob += conversion;
-  // An RMD (or income) beyond what was spent and taxed is reinvested in taxable.
+  // An RMD (or income, or an overshoot) beyond what was spent and taxed is reinvested in taxable.
   if (leftover > 0) {
     next.tx += leftover;
     next.txb += leftover;
   }
   for (const k of Object.keys(next)) next[k] = Math.max(0, Math.round(next[k]));
-  return { buckets: next, tax: tax.total, penalty, failed: false, conversion };
+  return { buckets: next, tax: tax.total, penalty, failed: false, conversion, unseasonedUsed: res.d.roConv };
 }
 
 /** Add one year's savings to the buckets by `mix` ({ tx, tr, ro, hs } fractions summing to 1). */
@@ -251,14 +286,17 @@ export function contribute(b, amount, mix) {
   return next;
 }
 
-/** Grow every bucket by `r` (basis unchanged). */
-export function growBuckets(b, r) {
+/**
+ * Grow every bucket by the real return `r`. Basis is a fixed nominal amount,
+ * so in today's dollars it shrinks by the year's inflation `cpi`.
+ */
+export function growBuckets(b, r, cpi = 0) {
   return {
     tx: Math.max(0, Math.round(b.tx * (1 + r))),
-    txb: b.txb,
+    txb: Math.round(b.txb / (1 + cpi)),
     tr: Math.max(0, Math.round(b.tr * (1 + r))),
     ro: Math.max(0, Math.round(b.ro * (1 + r))),
-    rob: b.rob,
+    rob: Math.round(b.rob / (1 + cpi)),
     hs: Math.max(0, Math.round(b.hs * (1 + r))),
   };
 }

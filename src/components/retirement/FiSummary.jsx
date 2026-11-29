@@ -1,6 +1,7 @@
 import { formatCurrency } from '../../utils/helpers';
 import { HISTORICAL_SOURCE } from '../../data/historicalReturns';
 import { TAX_YEAR } from '../../data/taxTables';
+import { formatBp } from '../../utils/retirementPlan';
 import { formatRetireAt, formatSuccess, formatYears } from './retirementFormat';
 
 const TICK_MASK = 'repeating-linear-gradient(90deg, #000 0 calc(2.5% - 2px), transparent calc(2.5% - 2px) 2.5%)';
@@ -104,8 +105,18 @@ export default function FiSummary({ result, plan, currentYear }) {
         />
         <Stat
           label="Max safe spending"
-          value={maxSpending == null ? '—' : `${formatCurrency(maxSpending, 'USD', { hideCents: true })}/yr`}
-          sub={`At ${target}% success, retiring ${retireAt === 0 ? 'now' : `at ${age + retireAt}`}`}
+          value={
+            inputs.model?.type === 'percent'
+              ? `${formatBp(inputs.model.rate_bp)}% of portfolio`
+              : maxSpending == null
+                ? '—'
+                : `${formatCurrency(maxSpending, 'USD', { hideCents: true })}/yr`
+          }
+          sub={
+            inputs.model?.type === 'percent'
+              ? 'Spending follows the balance each year, so there is no fixed maximum'
+              : `At ${target}% success, retiring ${retireAt === 0 ? 'now' : `at ${age + retireAt}`}`
+          }
           delay={80}
         />
         <Stat

@@ -168,3 +168,21 @@ test('projectToFI finds the crossing year and coast number', () => {
   assert.equal(grow.yearsToFI, 0);
   assert.ok(grow.coastNumber < grow.fiNumber);
 });
+
+test('without taxes, income above spending is invested rather than lost', () => {
+  const r = runCycle({ ...base, portfolio: 100_000_00, spending: 10_000_00, people: [{ age: 65, endAge: 67 }],
+    incomes: [{ person: 0, startAge: 0, annual: 20_000_00, inflationAdjusted: true, kind: 'none' }] }, flat(2));
+  assert.equal(r.endBalance, 120_000_00);
+});
+
+test('a pension stops at its owner\'s end age', () => {
+  const r = runCycle({ ...base, portfolio: 0, spending: 10_000_00, people: [{ age: 80, endAge: 81 }, { age: 60, endAge: 95 }],
+    incomes: [{ person: 0, startAge: 65, annual: 20_000_00, inflationAdjusted: true, kind: 'ordinary' }] }, flat(35));
+  // Year 0's $10k surplus covers year 1; with the pension gone, year 2 fails.
+  assert.equal(r.failedAt, 2);
+});
+
+test('percent-of-portfolio spending has no maximum target', () => {
+  const pct = { ...base, portfolio: 100_00, model: { type: 'percent', rate_bp: 400, floor_pct: 0 } };
+  assert.equal(solveMaxSpending(pct, flat(30), 0.95), null);
+});

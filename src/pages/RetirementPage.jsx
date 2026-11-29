@@ -254,13 +254,19 @@ export default function RetirementPage() {
 
       {dialog === 'setup' && (
         <Modal title={ready ? 'Edit plan' : 'Set up your plan'} onClose={() => setDialog(null)} wide>
-          <RetirementSetupForm
-            plan={plan}
-            accounts={actuals.candidates}
-            currentYear={currentYear}
-            onSave={async (next) => { await save(next); setDialog(null); }}
-            onCancel={() => setDialog(null)}
-          />
+          {/* The form seeds its account list and tax treatments from the
+              balances, so wait for them rather than start from an empty list. */}
+          {actuals.isLoading ? (
+            <div className="h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-700/50" aria-label="Loading your accounts" />
+          ) : (
+            <RetirementSetupForm
+              plan={plan}
+              accounts={actuals.candidates}
+              currentYear={currentYear}
+              onSave={async (next) => { await save(next); setDialog(null); }}
+              onCancel={() => setDialog(null)}
+            />
+          )}
         </Modal>
       )}
       {editing && (

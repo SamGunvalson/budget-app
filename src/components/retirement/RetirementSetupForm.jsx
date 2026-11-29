@@ -146,7 +146,9 @@ export default function RetirementSetupForm({ plan, accounts, currentYear, onSav
     const buildTax = () => {
       const accountsTax = { ...plan.tax.accounts };
       for (const a of accounts) {
-        if (form.accountIds.includes(a.id)) accountsTax[a.id] = parseTreatment(form.treatments[a.id], `treat_${a.id}`);
+        if (!form.accountIds.includes(a.id)) continue;
+        const t = form.treatments[a.id] ?? treatmentText(treatmentFor(plan, a));
+        accountsTax[a.id] = parseTreatment(t, `treat_${a.id}`);
       }
       let mix = null;
       if (form.mixMode === 'custom') {
@@ -292,7 +294,7 @@ export default function RetirementSetupForm({ plan, accounts, currentYear, onSav
                     <TreatmentEditor
                       id={`ret-treat-${acct.id}`}
                       label={maskAccountName(acct.name)}
-                      value={form.treatments[acct.id]}
+                      value={form.treatments[acct.id] ?? treatmentText(treatmentFor(plan, acct))}
                       onChange={(v) => setForm((f) => ({ ...f, treatments: { ...f.treatments, [acct.id]: v } }))}
                       error={errors[`treat_${acct.id}`]}
                     />

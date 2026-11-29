@@ -41,6 +41,20 @@ export const STANDARD_DEDUCTION = { single: 16_100_00, mfj: 32_200_00 };
 /** Extra standard deduction per person aged 65+ (permanent, indexed). */
 export const AGE_65_DEDUCTION = { single: 2_050_00, mfj: 1_650_00 };
 
+/**
+ * Enhanced senior deduction (P.L. 119-21 §70103): $6,000 per person aged 65+
+ * for tax years 2025–2028, each person's amount reduced by 6% of MAGI above
+ * the threshold. Neither the amount nor the thresholds are indexed.
+ * https://www.irs.gov/newsroom/working-families-tax-cuts-individuals-and-workers
+ */
+export const SENIOR_DEDUCTION = {
+  amount: 6_000_00,
+  phaseOutRate: 0.06,
+  threshold: { single: 75_000_00, mfj: 150_000_00 },
+  firstYear: 2025,
+  lastYear: 2028,
+};
+
 /** Long-term capital gains: taxable-income ceilings of the 0% and 15% rates. */
 export const CAPITAL_GAINS = {
   single: { zeroTop: 49_450_00, fifteenTop: 545_500_00 },
