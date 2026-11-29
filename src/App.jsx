@@ -18,6 +18,7 @@ import {
   CategoriesSkeleton,
   SettingsSkeleton,
   SplitsSkeleton,
+  RetirementSkeleton,
 } from './components/common/PageSkeletons';
 
 const AuthPage = lazy(() => import('./pages/AuthPage'));
@@ -28,6 +29,7 @@ const BudgetPage = lazy(() => import('./pages/BudgetPage'));
 const AccountsPage = lazy(() => import('./pages/AccountsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const SplitExpensesPage = lazy(() => import('./pages/SplitExpensesPage'));
+const RetirementPage = lazy(() => import('./pages/RetirementPage'));
 const ServerSetupPage = lazy(() => import('./pages/ServerSetupPage'));
 
 function LoadingSpinner() {
@@ -149,6 +151,14 @@ function AppRoutes({ serverState, onServerConfigured }) {
         element={
           <ProtectedPage fallback={<SplitsSkeleton />} serverReady={serverReady}>
             <SplitExpensesPage />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/app/retirement"
+        element={
+          <ProtectedPage fallback={<RetirementSkeleton />} serverReady={serverReady}>
+            <RetirementPage />
           </ProtectedPage>
         }
       />

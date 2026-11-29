@@ -39,6 +39,10 @@ const PRELOAD_MAP = {
   ],
   "/app/settings": [() => import("../pages/TransactionsPage")],
   "/app/splits": [() => import("../pages/TransactionsPage")],
+  "/app/retirement": [
+    () => import("../pages/AccountsPage"),
+    () => import("../pages/ReportsPage"),
+  ],
 };
 
 /**

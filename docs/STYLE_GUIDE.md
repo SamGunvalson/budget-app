@@ -72,7 +72,7 @@ modifiers work (`bg-forest/10`).
 
 Navigation uses the destination icon's color, not the global primary amber:
 Transactions = amber, Splits = pink, Accounts = blue, Reports = violet,
-Budgets = teal, Settings = stone. Icons are always in their accent color. The
+Budgets = teal, Retirement = cyan, Settings = stone. Icons are always in their accent color. The
 desktop active tab has an accent underline (`tabUnderline`). The mobile
 active tab uses accent text plus a tinted pill (`tabActive`, `tabPill`).
 Focus rings use `navFocus`. Keep the complete Tailwind classes in
@@ -724,7 +724,7 @@ row is replaced by the bottom tab bar.
 
 | Rule | Detail |
 | --- | --- |
-| **Mobile navigation** | In mobile layout the top bar shows only the logo, status, and a "⋯" menu (Categories, Settings, Sign out). Page links are in the bottom tab bar. See *Mobile layout* below. |
+| **Mobile navigation** | In mobile layout the top bar shows only the logo, status, and a "⋯" menu (Retirement, Categories, Settings, Sign out). Page links are in the bottom tab bar. See *Mobile layout* below. |
 | **Desktop navigation** | Underline tabs under the brand row. No page-name breadcrumb; the active tab and the `PageHeader` title identify the page. |
 | **Back navigation** | Clicking "Budget App" returns to Transactions. **Do not** add separate "← Back" buttons. |
 | **Auth page** | No navigation bar — only the brand mark, wordmark and sign-in form. |
@@ -747,8 +747,8 @@ Tailwind variants:
 
 - **Bottom tab bar:** pages with `tabActive` in `src/constants/pages.jsx`
   (Transactions, Splits, Accounts, Reports, Budgets). The active tab uses the
-  page accent (`tabActive` text + `tabPill` background). Settings, Categories
-  and Sign out live in the top bar's "⋯" menu.
+  page accent (`tabActive` text + `tabPill` background). Retirement, Settings,
+  Categories and Sign out live in the top bar's "⋯" menu.
 - **Page actions:** pages register their actions with `usePageActions([...])`
   (`src/hooks/usePageActions.js`). They render as floating buttons above the
   tab bar: `primary` is a gold pill with an icon and label (one per page, last
