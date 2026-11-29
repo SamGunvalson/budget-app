@@ -4,6 +4,7 @@ import {
   addMonths,
   buildHomeProjection,
   buildSchedule,
+  balanceOn,
   computeMonthlyPI,
   costsAt,
   monthlyShare,
@@ -210,4 +211,84 @@ test("home without a mortgage reports value as equity", () => {
   assert.equal(p.hasMortgage, false);
   assert.equal(p.equity, 10_000_000);
   assert.equal(p.holdingMonthly, 0);
+});
+
+// ── Review regressions: dated events ────────────────────────────────────────
+
+test("events in one period apply in date order: an extra payment after a statement counts", () => {
+  const m = {
+    ...loan30,
+    balance_checkpoints: [{ date: "2022-06-10", balance: 10_000_000 }],
+    extra_payments: [{ date: "2022-06-20", amount: 100_000 }],
+  };
+  const { rows } = buildSchedule(m);
+  const june = rows.find((r) => r.date === "2022-06-01");
+  assert.equal(june.balance, 9_900_000, "statement, then the later $1,000 payment");
+  assert.equal(june.extra, 100_000);
+  const july = rows.find((r) => r.date === "2022-07-01");
+  assert.equal(july.interest, Math.round(9_900_000 * 0.005), "July interest on $99,000, not $100,000");
+
+  // Reverse order (payment, then a later statement): the statement wins.
+  const rev = buildSchedule({
+    ...loan30,
+    extra_payments: [{ date: "2022-06-10", amount: 100_000 }],
+    balance_checkpoints: [{ date: "2022-06-20", balance: 10_000_000 }],
+  });
+  assert.equal(rev.rows.find((r) => r.date === "2022-06-01").balance, 10_000_000);
+
+  // Same day: the statement reflects that day's payment, so it is not double counted.
+  const same = buildSchedule({
+    ...loan30,
+    extra_payments: [{ date: "2022-06-15", amount: 100_000 }],
+    balance_checkpoints: [{ date: "2022-06-15", balance: 10_000_000 }],
+  });
+  assert.equal(same.rows.find((r) => r.date === "2022-06-01").balance, 10_000_000);
+});
+
+test("current balance uses event dates: a later-this-month extra payment is not counted yet", () => {
+  const h = { ...home, mortgage: { ...loan30, extra_payments: [{ date: "2026-06-25", amount: 500_000 }] } };
+  const before = buildHomeProjection(h, { today: "2026-06-10" });
+  const after = buildHomeProjection(h, { today: "2026-06-25" });
+  const june = before.rows.find((r) => r.date === "2026-06-01");
+  assert.equal(before.currentBalance, june.afterPayment);
+  assert.equal(after.currentBalance, june.afterPayment - 500_000);
+  assert.equal(before.equity, before.currentValue - june.afterPayment);
+});
+
+test("a lump sum later in the month is not shown as paid off early", () => {
+  const h = { ...home, mortgage: { ...loan30, balance_checkpoints: [{ date: "2026-05-02", balance: 1_000_000 }],
+    extra_payments: [{ date: "2026-06-25", amount: 2_000_000 }] } };
+  const p = buildHomeProjection(h, { today: "2026-06-10" });
+  assert.ok(p.currentBalance > 0, "still owed on June 10");
+  assert.equal(p.payoffDate, "2026-06-25", "paid off on the payment's own date");
+  assert.equal(p.payoffRowDate, "2026-06-01");
+  assert.equal(buildHomeProjection(h, { today: "2026-06-25" }).currentBalance, 0);
+  assert.equal(balanceOn(buildSchedule(h.mortgage), "2026-06-24"), p.currentBalance);
+});
+
+test("extra payments before the first payment reduce the starting balance in order", () => {
+  const s = buildSchedule({
+    ...loan30,
+    balance_checkpoints: [{ date: "2020-01-05", balance: 19_500_000 }],
+    extra_payments: [{ date: "2020-01-20", amount: 500_000 }],
+  });
+  assert.equal(s.startBalance, 19_000_000);
+  assert.equal(balanceOn(s, "2020-01-10"), 19_500_000);
+  assert.equal(balanceOn(s, "2019-12-31"), 20_000_000);
+});
+
+test("a slow but amortizing loan is 'beyond' the horizon, not 'never'", () => {
+  // $200k at 6%: $1,001/mo covers $1,000 interest and pays off in ~115 years.
+  const slow = buildSchedule({ ...loan30, monthly_pi_override: 100_100 });
+  assert.equal(slow.status, "beyond");
+  assert.equal(slow.paidOff, false);
+  const stalled = buildSchedule({ ...loan30, monthly_pi_override: 50_000 });
+  assert.equal(stalled.status, "stalled");
+
+  const h = { ...home, mortgage: { ...loan30, monthly_pi_override: 100_100 } };
+  const p = buildHomeProjection(h, { today: "2026-11-28" });
+  assert.equal(p.neverPaysOff, false);
+  assert.equal(p.beyondHorizon, true);
+  assert.equal(p.horizonDate, slow.rows.at(-1).date);
+  assert.equal(p.payoffDate, null);
 });

@@ -1,19 +1,26 @@
 // The `home_tracking` user preference: one JSON value holding manually tracked
 // homes, their mortgage terms, valuations and housing costs. Kept out of the
 // accounts tables on purpose so a home never counts toward net worth.
-// Pure helpers (no imports) for normalizing, validating and editing the value;
+// Pure helpers for normalizing, validating and editing the value;
 // the Home tab reads/writes it through the user-preference offline wrappers.
 //
 // Money is integer cents. `annual_rate_milli` is thousandths of a percent.
 
+import { newId } from "./ids.js";
+
 export const HOME_TRACKING_KEY = "home_tracking";
 
-/** Lists on a home that hold dated entries, and where each lives. */
+/**
+ * Lists on a home that hold dated entries, and where each lives.
+ * `onePerDay`: a new entry replaces one on the same date (a value, balance or
+ * cost set is a point-in-time fact). Extra payments are separate events, so
+ * two on one day both count.
+ */
 export const HOME_LISTS = {
-  valuations: { inMortgage: false, dateKey: "date" },
-  costs: { inMortgage: false, dateKey: "effective_date" },
-  extra_payments: { inMortgage: true, dateKey: "date" },
-  balance_checkpoints: { inMortgage: true, dateKey: "date" },
+  valuations: { inMortgage: false, dateKey: "date", onePerDay: true },
+  costs: { inMortgage: false, dateKey: "effective_date", onePerDay: true },
+  extra_payments: { inMortgage: true, dateKey: "date", onePerDay: false },
+  balance_checkpoints: { inMortgage: true, dateKey: "date", onePerDay: true },
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -23,8 +30,6 @@ const cents = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 const optCents = (v) => (v == null || v === "" ? null : cents(v));
-const newId = () =>
-  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 function sortList(list, dateKey) {
   return [...list].sort((a, b) => (a[dateKey] < b[dateKey] ? -1 : a[dateKey] > b[dateKey] ? 1 : 0));
@@ -135,13 +140,13 @@ function mapList(state, homeId, list, fn) {
 }
 
 /**
- * Add an entry to one of a home's dated lists. An entry on the same date as an
- * existing one replaces it (one valuation/statement/cost change per day).
+ * Add an entry to one of a home's dated lists. For `onePerDay` lists an entry
+ * on the same date as an existing one replaces it; extra payments accumulate.
  */
 export function addListEntry(state, homeId, list, entry) {
-  const { dateKey } = HOME_LISTS[list] ?? {};
+  const { dateKey, onePerDay } = HOME_LISTS[list] ?? {};
   return mapList(state, homeId, list, (items) => [
-    ...items.filter((e) => e[dateKey] !== entry[dateKey]),
+    ...(onePerDay ? items.filter((e) => e[dateKey] !== entry[dateKey]) : items),
     { ...entry, id: entry.id || newId() },
   ]);
 }
@@ -164,6 +169,23 @@ export function recordCosts(state, homeId, cost) {
     ["property_tax_annual", "insurance_annual", "pmi_monthly", "hoa_monthly"].every((k) => current[k] === next[k]);
   if (same) return state;
   return addListEntry(state, homeId, "costs", next);
+}
+
+// ── Money input ─────────────────────────────────────────────────────────────
+
+/**
+ * Parse a dollar amount typed into a form ("1,200", "$95.50", "  300 ").
+ * Returns `{ cents }` (null when blank) or `{ error }` for anything that is
+ * not a plain non-negative amount, so bad input is rejected instead of
+ * silently becoming zero.
+ */
+export function parseMoneyInput(text) {
+  const t = String(text ?? "").trim().replace(/^\$/, "").replace(/,/g, "").trim();
+  if (t === "") return { cents: null };
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return { error: "Enter an amount like 1200 or 1,200.50." };
+  const cents = Math.round(Number(t) * 100);
+  if (!Number.isSafeInteger(cents)) return { error: "That amount is too large." };
+  return { cents };
 }
 
 // ── Rate input ──────────────────────────────────────────────────────────────

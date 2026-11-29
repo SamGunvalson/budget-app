@@ -13,12 +13,13 @@ import {
   HOME_TRACKING_KEY,
   addListEntry,
   normalizeHomeTracking,
+  parseMoneyInput,
   recordCosts,
   removeHome,
   removeListEntry,
   upsertHome,
 } from '../../utils/homeTracking';
-import { formatCurrency, getTodayString, maskAccountName, toCents } from '../../utils/helpers';
+import { formatCurrency, getTodayString, maskAccountName } from '../../utils/helpers';
 import { centsToField, formatDuration, formatMonth, panelClass, sectionLabelClass } from './homeFormat';
 
 // Recharts stays out of the Accounts bundle until the Home tab renders a chart.
@@ -67,8 +68,7 @@ function WhatIf({ value, onChange, base, whatIf }) {
               value={text || centsToField(value)}
               onChange={(e) => {
                 setText(e.target.value);
-                const cents = toCents(e.target.value);
-                onChange(Number.isFinite(cents) && cents > 0 ? cents : 0);
+                onChange(parseMoneyInput(e.target.value).cents ?? 0);
               }}
               className="w-full rounded-xl border border-stone-200 bg-white py-1.5 pl-7 pr-3 text-sm text-stone-900 shadow-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
             />
@@ -101,12 +101,17 @@ function WhatIf({ value, onChange, base, whatIf }) {
  */
 export default function HomeTab({ dialog, onDialogChange }) {
   const query = useUserPreference(HOME_TRACKING_KEY);
-  const [pending, setPending] = useState(null);
+  // Saved-but-not-yet-refetched value, tied to the query data it replaces so
+  // it drops away as soon as the refetched preference arrives.
+  const [pending, setPending] = useState(null); // { value, at } | null
   const [error, setError] = useState('');
   const [whatIfExtra, setWhatIfExtra] = useState(0);
   const today = getTodayString();
 
-  const state = useMemo(() => pending ?? normalizeHomeTracking(query.data), [pending, query.data]);
+  const state = useMemo(
+    () => (pending && pending.at === query.dataUpdatedAt ? pending.value : normalizeHomeTracking(query.data)),
+    [pending, query.data, query.dataUpdatedAt],
+  );
   // One home for now; the data shape allows more later.
   const home = state.homes[0] ?? null;
 
@@ -117,12 +122,18 @@ export default function HomeTab({ dialog, onDialogChange }) {
   );
   const shown = whatIfProjection ?? projection;
 
-  async function save(next) {
-    setPending(next);
+  /**
+   * Persist the whole preference. `optimistic` shows `next` before the write
+   * finishes (list edits); the setup form passes false so it stays mounted,
+   * with the user's input, until the write succeeds.
+   */
+  async function save(next, { optimistic = true } = {}) {
+    const at = query.dataUpdatedAt;
+    if (optimistic) setPending({ value: next, at });
     setError('');
     try {
       await setUserPreferenceOffline(HOME_TRACKING_KEY, next);
-      setPending(null);
+      setPending({ value: next, at });
     } catch (err) {
       setPending(null);
       setError(err?.message || 'Failed to save home details.');
@@ -135,13 +146,17 @@ export default function HomeTab({ dialog, onDialogChange }) {
     const saved = next.homes.find((h) => h.id === nextHome.id) ?? next.homes.at(-1);
     const anyCost = costs.property_tax_annual || costs.insurance_annual || costs.pmi_monthly || costs.hoa_monthly;
     if (anyCost || saved.costs.length) next = recordCosts(next, saved.id, costs);
-    await save(next);
+    // Not optimistic: a failed first save must leave the form (and its
+    // error) in place for a retry, not swap in the not-yet-saved home.
+    await save(next, { optimistic: false });
     onDialogChange(null);
   }
 
   async function handleDelete() {
-    await save(removeHome(state, home.id)).catch(() => {});
+    // Close first: the optimistic removal would otherwise turn the still-open
+    // edit form into an empty "Track your home" form.
     onDialogChange(null);
+    await save(removeHome(state, home.id)).catch(() => {});
   }
 
   const addEntry = (list, entry) => save(addListEntry(state, home.id, list, entry));
@@ -165,6 +180,8 @@ export default function HomeTab({ dialog, onDialogChange }) {
     return <div className="h-48 animate-pulse rounded-2xl bg-stone-200/60 dark:bg-stone-700/60" />;
   }
 
+  // Dialogs render after the content in a fixed position, so switching
+  // between the empty state and the home view never remounts an open form.
   const setupModal = dialog === 'setup' && (
     <Modal title={home ? 'Edit home' : 'Track your home'} onClose={() => onDialogChange(null)} wide>
       <HomeSetupForm
@@ -176,23 +193,30 @@ export default function HomeTab({ dialog, onDialogChange }) {
     </Modal>
   );
 
-  if (!home) {
-    return (
-      <>
-        <div className={panelClass}>
-          <EmptyState
-            icon={HouseIcon}
-            title="Track your home"
-            hint="Enter your home's value and fixed-rate mortgage to see equity and a payoff timeline. It stays separate from your net worth."
-            action={<Button variant="primary" className="mobile:hidden" onClick={() => onDialogChange('setup')}>Track your home</Button>}
-          />
-        </div>
-        {setupModal}
-      </>
-    );
-  }
+  const valuationModal = dialog === 'valuation' && home && (
+    <Modal title="Add valuation" onClose={() => onDialogChange(null)}>
+      <HomeEntryForm
+        list="valuations"
+        autoFocus
+        onCancel={() => onDialogChange(null)}
+        onAdd={async (entry) => {
+          await addEntry('valuations', entry);
+          onDialogChange(null);
+        }}
+      />
+    </Modal>
+  );
 
-  return (
+  const content = !home ? (
+    <div className={panelClass}>
+      <EmptyState
+        icon={HouseIcon}
+        title="Track your home"
+        hint="Enter your home's value and fixed-rate mortgage to see equity and a payoff timeline. It stays separate from your net worth."
+        action={<Button variant="primary" className="mobile:hidden" onClick={() => onDialogChange('setup')}>Track your home</Button>}
+      />
+    </div>
+  ) : (
     <div className="space-y-6">
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
@@ -214,7 +238,7 @@ export default function HomeTab({ dialog, onDialogChange }) {
 
       {home.mortgage && shown.series.length > 0 && (
         <Suspense fallback={<div className="h-80 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-700/50" />}>
-          <MortgageChart series={shown.series} today={today} payoffDate={shown.payoffDate} />
+          <MortgageChart series={shown.series} today={today} payoffDate={shown.payoffRowDate} />
         </Suspense>
       )}
 
@@ -223,21 +247,14 @@ export default function HomeTab({ dialog, onDialogChange }) {
       )}
 
       <HomeHistory home={home} onAdd={addEntry} onRemove={removeEntry} onEditCosts={() => onDialogChange('setup')} />
-
-      {setupModal}
-      {dialog === 'valuation' && (
-        <Modal title="Add valuation" onClose={() => onDialogChange(null)}>
-          <HomeEntryForm
-            list="valuations"
-            autoFocus
-            onCancel={() => onDialogChange(null)}
-            onAdd={async (entry) => {
-              await addEntry('valuations', entry);
-              onDialogChange(null);
-            }}
-          />
-        </Modal>
-      )}
     </div>
+  );
+
+  return (
+    <>
+      {content}
+      {setupModal}
+      {valuationModal}
+    </>
   );
 }

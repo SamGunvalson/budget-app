@@ -105,12 +105,14 @@ export default function HomeSummary({ home, projection, whatIfActive = false }) 
           <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
             <Fact
               label={whatIfActive ? 'Payoff (what-if)' : 'Payoff'}
-              value={p.neverPaysOff ? 'Never' : formatMonth(p.payoffDate)}
-              tone={p.neverPaysOff ? 'text-red-600 dark:text-red-400' : undefined}
+              value={p.neverPaysOff ? 'Never' : p.beyondHorizon ? `After ${formatMonth(p.horizonDate)}` : formatMonth(p.payoffDate)}
+              tone={p.neverPaysOff ? 'text-red-600 dark:text-red-400' : p.beyondHorizon ? 'text-orange-600 dark:text-orange-400' : undefined}
               hint={
                 p.neverPaysOff
                   ? 'Payment is below the interest due'
-                  : early > 0
+                  : p.beyondHorizon
+                    ? 'Beyond the 50-year projection. Check the monthly payment.'
+                    : early > 0
                     ? `${formatDuration(early)} early`
                     : early < 0
                       ? `${formatDuration(early)} behind schedule`

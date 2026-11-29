@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import Button from '../common/Button';
 import SegmentedControl from '../common/SegmentedControl';
-import { formatCurrency, formatDate, getTodayString, toCents } from '../../utils/helpers';
+import { formatCurrency, formatDate, getTodayString } from '../../utils/helpers';
+import { parseMoneyInput } from '../../utils/homeTracking';
 import { monthlyHoldingCost } from '../../utils/amortization';
 import { errorClass, inputClass, labelClass, panelClass, sectionLabelClass } from './homeFormat';
 
@@ -50,9 +51,10 @@ export function HomeEntryForm({ list, onAdd, onCancel, autoFocus = false }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    const cents = String(amount).trim() === '' ? NaN : toCents(amount);
+    const { cents, error: parseError } = parseMoneyInput(amount);
     if (!date) return setError('Enter a date.');
-    if (!Number.isFinite(cents) || cents < 0 || (cents === 0 && !spec.allowZero)) {
+    if (parseError) return setError(parseError);
+    if (cents == null || (cents === 0 && !spec.allowZero)) {
       return setError(`Enter ${spec.allowZero ? 'an amount of zero or more' : 'an amount above zero'}.`);
     }
     setError('');

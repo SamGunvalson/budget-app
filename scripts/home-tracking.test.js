@@ -4,6 +4,7 @@ import {
   addListEntry,
   formatRate,
   normalizeHomeTracking,
+  parseMoneyInput,
   parseRateInput,
   recordCosts,
   removeHome,
@@ -86,4 +87,33 @@ test("rate input round-trips thousandths of a percent", () => {
   assert.equal(formatRate(6125), "6.125");
   assert.equal(formatRate(6500), "6.5");
   assert.equal(formatRate(null), "");
+});
+
+test("extra payments on the same day are both kept", () => {
+  let state = upsertHome({ homes: [] }, { id: "h1", name: "Maple", mortgage, costs: [] });
+  state = addListEntry(state, "h1", "extra_payments", { date: "2026-03-01", amount: 50_000, note: "bonus" });
+  state = addListEntry(state, "h1", "extra_payments", { date: "2026-03-01", amount: 30_000 });
+  const payments = state.homes[0].mortgage.extra_payments;
+  assert.equal(payments.length, 2);
+  assert.deepEqual(payments.map((p) => p.amount).sort(), [30_000, 50_000]);
+  assert.equal(payments.find((p) => p.amount === 50_000).note, "bonus");
+  // Removing one by id leaves the other.
+  state = removeListEntry(state, "h1", "extra_payments", payments[0].id);
+  assert.equal(state.homes[0].mortgage.extra_payments.length, 1);
+});
+
+test("money input accepts commas and $, and rejects what it cannot read", () => {
+  assert.deepEqual(parseMoneyInput("1,200"), { cents: 120_000 });
+  assert.deepEqual(parseMoneyInput("$95.50"), { cents: 9_550 });
+  assert.deepEqual(parseMoneyInput(" 300 "), { cents: 30_000 });
+  assert.deepEqual(parseMoneyInput(".5"), { cents: 50 });
+  assert.deepEqual(parseMoneyInput(""), { cents: null });
+  for (const bad of ["abc", "-5", "1.2.3", "12a", "1e5"]) {
+    assert.ok(parseMoneyInput(bad).error, bad);
+  }
+});
+
+test("ids are UUIDs from the shared helper", () => {
+  const { homes } = normalizeHomeTracking({ homes: [{ name: "Maple" }] });
+  assert.match(homes[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
 import Button from '../common/Button';
-import { formatCurrency, getTodayString, toCents } from '../../utils/helpers';
+import { formatCurrency, getTodayString } from '../../utils/helpers';
 import { computeMonthlyPI, costsAt } from '../../utils/amortization';
-import { formatRate, parseRateInput, validateHome } from '../../utils/homeTracking';
+import { formatRate, parseMoneyInput, parseRateInput, validateHome } from '../../utils/homeTracking';
 import { centsToField, errorClass, inputClass, labelClass } from './homeFormat';
 
-const optionalCents = (text) => (String(text ?? '').trim() === '' ? null : toCents(text));
-const fieldCents = (text) => optionalCents(text) ?? 0;
+// Money fields: blank is allowed (null, or 0 where noted); anything that
+// isn't a plain amount is a field error, never a silent zero.
+const MONEY_FIELDS = [
+  'purchase_price', 'original_principal', 'monthly_pi_override', 'extra_monthly',
+  'property_tax_annual', 'insurance_annual', 'pmi_monthly', 'hoa_monthly',
+];
 
 function Field({ id, label, error, hint, children }) {
   return (
@@ -93,31 +97,41 @@ export default function HomeSetupForm({ home, onSave, onDelete, onCancel }) {
   const termMonths = Math.round(Number(form.term_years) * 12) || 0;
   const rateMilli = parseRateInput(form.rate);
   const computedPI = useMemo(
-    () => computeMonthlyPI(optionalCents(form.original_principal) ?? 0, rateMilli ?? 0, termMonths),
+    () => computeMonthlyPI(parseMoneyInput(form.original_principal).cents ?? 0, rateMilli ?? 0, termMonths),
     [form.original_principal, rateMilli, termMonths],
   );
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const money = {};
+    const moneyErrors = {};
+    for (const key of MONEY_FIELDS) {
+      // PMI is hidden (and ignored) without a mortgage.
+      const parsed = parseMoneyInput(key === 'pmi_monthly' && !form.hasMortgage ? '' : form[key]);
+      if (parsed.error) moneyErrors[key] = parsed.error;
+      money[key] = parsed.cents ?? null;
+    }
+    const zeroIfBlank = (key) => money[key] ?? 0;
     const next = {
       ...(home ?? {}),
       name: form.name.trim(),
       purchase_date: form.purchase_date || null,
-      purchase_price: optionalCents(form.purchase_price),
+      purchase_price: money.purchase_price,
       mortgage: form.hasMortgage
         ? {
             ...(m ?? {}),
-            original_principal: fieldCents(form.original_principal),
+            original_principal: zeroIfBlank('original_principal'),
             annual_rate_milli: rateMilli ?? -1,
             term_months: termMonths,
             first_payment_date: form.first_payment_date || null,
-            monthly_pi_override: optionalCents(form.monthly_pi_override),
-            extra_monthly: fieldCents(form.extra_monthly),
+            monthly_pi_override: money.monthly_pi_override,
+            extra_monthly: zeroIfBlank('extra_monthly'),
             extra_monthly_start: form.extra_monthly_start || null,
           }
         : null,
     };
-    const found = validateHome(next);
+    // Unparseable amounts win over range checks on the same field.
+    const found = { ...validateHome(next), ...moneyErrors };
     if (!form.cost_effective_date) found.cost_effective_date = 'Enter when these costs took effect.';
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -127,10 +141,10 @@ export default function HomeSetupForm({ home, onSave, onDelete, onCancel }) {
     try {
       await onSave(next, {
         effective_date: form.cost_effective_date,
-        property_tax_annual: fieldCents(form.property_tax_annual),
-        insurance_annual: fieldCents(form.insurance_annual),
-        pmi_monthly: fieldCents(form.pmi_monthly),
-        hoa_monthly: fieldCents(form.hoa_monthly),
+        property_tax_annual: zeroIfBlank('property_tax_annual'),
+        insurance_annual: zeroIfBlank('insurance_annual'),
+        pmi_monthly: zeroIfBlank('pmi_monthly'),
+        hoa_monthly: zeroIfBlank('hoa_monthly'),
       });
     } catch (err) {
       setSubmitError(err?.message || 'Failed to save home.');
@@ -199,7 +213,7 @@ export default function HomeSetupForm({ home, onSave, onDelete, onCancel }) {
               <MoneyInput id="home-pi" value={form.monthly_pi_override} onChange={set('monthly_pi_override')} placeholder={computedPI > 0 ? centsToField(computedPI) : '0.00'} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="home-extra" label="Extra principal each month" hint="Optional">
+              <Field id="home-extra" error={errors.extra_monthly} label="Extra principal each month" hint="Optional">
                 <MoneyInput id="home-extra" value={form.extra_monthly} onChange={set('extra_monthly')} />
               </Field>
               <Field id="home-extra-start" label="Extra principal since" hint="Blank means from the first payment">
@@ -215,18 +229,18 @@ export default function HomeSetupForm({ home, onSave, onDelete, onCancel }) {
           When these change, update them here with the new effective date. Earlier amounts are kept for history.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="home-tax" label="Property tax (per year)">
+          <Field id="home-tax" error={errors.property_tax_annual} label="Property tax (per year)">
             <MoneyInput id="home-tax" value={form.property_tax_annual} onChange={set('property_tax_annual')} />
           </Field>
-          <Field id="home-insurance" label="Homeowners insurance (per year)">
+          <Field id="home-insurance" error={errors.insurance_annual} label="Homeowners insurance (per year)">
             <MoneyInput id="home-insurance" value={form.insurance_annual} onChange={set('insurance_annual')} />
           </Field>
           {form.hasMortgage && (
-            <Field id="home-pmi" label="PMI (per month)" hint="Ends automatically at 78% of the original value">
+            <Field id="home-pmi" error={errors.pmi_monthly} label="PMI (per month)" hint="Ends automatically at 78% of the original value">
               <MoneyInput id="home-pmi" value={form.pmi_monthly} onChange={set('pmi_monthly')} />
             </Field>
           )}
-          <Field id="home-hoa" label="HOA (per month)">
+          <Field id="home-hoa" error={errors.hoa_monthly} label="HOA (per month)">
             <MoneyInput id="home-hoa" value={form.hoa_monthly} onChange={set('hoa_monthly')} />
           </Field>
           <Field id="home-cost-date" label="Effective from" error={errors.cost_effective_date}>

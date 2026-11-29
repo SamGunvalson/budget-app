@@ -111,44 +111,78 @@ export function monthlyHoldingCost(cost) {
 /**
  * Build a monthly amortization schedule.
  *
+ * Each row is one scheduled payment. Dated events in that payment's period
+ * (on or after its date, before the next one) are then applied in date
+ * order: extra principal reduces the balance, a statement balance replaces
+ * it. On the same day, payments apply before the statement (a statement
+ * reflects that day's activity). Events dated before the first payment
+ * adjust the starting balance. Interest for a month accrues on the balance
+ * left after the previous period's events.
+ *
  * @param {object} mortgage  Loan terms (see homeTracking.js for the shape).
  * @param {object} [opts]
  * @param {boolean} [opts.extras=true]        Apply recurring + one-off extra principal.
  * @param {boolean} [opts.checkpoints=true]   Re-anchor at statement balances.
  * @param {number}  [opts.additionalMonthly=0] What-if extra principal per month…
  * @param {string}  [opts.additionalFrom]      …on payments dated after this date.
- * @returns {{ rows: Array<{index, date, interest, principal, extra, payment, balance, anchored}>,
- *             startBalance: number, pi: number, paidOff: boolean }}
+ * @returns {{
+ *   rows: Array<{index, date, interest, principal, extra, payment, afterPayment,
+ *                events: Array<{date, balance}>, balance, anchored}>,
+ *   originalBalance: number, preEvents: Array<{date, balance}>, startBalance: number,
+ *   pi: number, status: 'paid'|'stalled'|'beyond'|null, paidOff: boolean, paidOffOn: string|null }}
  *   `payment` is the scheduled P&I actually paid (interest + principal);
- *   `extra` is additional principal; `balance` is what is owed afterwards.
+ *   `extra` is additional principal; `afterPayment` is the balance right after
+ *   the scheduled payment; `events` are the balances after each later event;
+ *   `balance` is what is owed at the end of the period.
+ *   `status`: paid off, `stalled` (payments no longer reduce principal, so it
+ *   never pays off), or `beyond` (still amortizing at MAX_SCHEDULE_MONTHS).
  */
 export function buildSchedule(mortgage, opts = {}) {
   const { extras = true, checkpoints = true, additionalMonthly = 0, additionalFrom = null } = opts;
   const first = mortgage?.first_payment_date;
   const term = Number(mortgage?.term_months) || 0;
   const pi = scheduledPI(mortgage);
-  let balance = Math.max(0, Number(mortgage?.original_principal) || 0);
-  if (!first || term <= 0 || balance <= 0 || pi <= 0) {
-    return { rows: [], startBalance: balance, pi, paidOff: false };
-  }
+  const originalBalance = Math.max(0, Number(mortgage?.original_principal) || 0);
+  let balance = originalBalance;
+  const empty = { rows: [], originalBalance, preEvents: [], startBalance: balance, pi, status: null, paidOff: false, paidOffOn: null };
+  if (!first || term <= 0 || balance <= 0 || pi <= 0) return empty;
 
   const r = monthlyRate(mortgage.annual_rate_milli);
-  const cps = checkpoints ? [...(mortgage.balance_checkpoints ?? [])].sort(byDate) : [];
-  const oneOffs = extras ? [...(mortgage.extra_payments ?? [])].sort(byDate) : [];
+  // One date-ordered event stream; payments sort before statements on a tie.
+  const events = [
+    ...(extras ? mortgage.extra_payments ?? [] : []).map((e) => ({
+      date: e.date, kind: 0, amount: Math.max(0, Number(e.amount) || 0),
+    })),
+    ...(checkpoints ? mortgage.balance_checkpoints ?? [] : []).map((c) => ({
+      date: c.date, kind: 1, balance: Math.max(0, Number(c.balance) || 0),
+    })),
+  ].sort((a, b) => byDate(a, b) || a.kind - b.kind);
   const recurringExtra = extras ? Math.max(0, Number(mortgage.extra_monthly) || 0) : 0;
   const recurringFrom = mortgage.extra_monthly_start || first;
   const whatIf = Math.max(0, Number(additionalMonthly) || 0);
 
-  // A statement balance from before the first payment sets the starting point.
-  let cpIdx = 0;
-  while (cpIdx < cps.length && cps[cpIdx].date < first) {
-    balance = Math.max(0, cps[cpIdx].balance);
-    cpIdx += 1;
+  let paidOffOn = null;
+  // Applies one event; returns the principal it removed (0 for a statement).
+  const apply = (e) => {
+    const before = balance;
+    if (e.kind === 1) balance = e.balance;
+    else balance = Math.max(0, balance - e.amount);
+    if (before > 0 && balance === 0 && !paidOffOn) paidOffOn = e.date;
+    return e.kind === 1 ? 0 : before - balance;
+  };
+
+  let evIdx = 0;
+  const preEvents = [];
+  while (evIdx < events.length && events[evIdx].date < first) {
+    apply(events[evIdx]);
+    preEvents.push({ date: events[evIdx].date, balance });
+    evIdx += 1;
   }
+  if (balance === 0) return { ...empty, preEvents, startBalance: 0, status: "paid", paidOff: true, paidOffOn };
+  paidOffOn = null;
   const startBalance = balance;
 
   const rows = [];
-  let exIdx = 0;
   for (let k = 0; balance > 0 && k < MAX_SCHEDULE_MONTHS; k += 1) {
     const date = addMonths(first, k);
     const nextDate = addMonths(first, k + 1);
@@ -157,30 +191,64 @@ export function buildSchedule(mortgage, opts = {}) {
     // Final scheduled payment absorbs the few cents left by rounding.
     if (k >= term - 1 && balance - principal > 0 && balance - principal < pi) principal = balance;
     balance -= principal;
+    if (balance === 0) paidOffOn = date;
+    const afterPayment = balance;
 
+    const rowEvents = [];
     let extra = 0;
-    if (recurringExtra && date >= recurringFrom) extra += recurringExtra;
-    if (whatIf && additionalFrom && date > additionalFrom) extra += whatIf;
-    // One-off payments dated in this payment's period (or before the first).
-    while (exIdx < oneOffs.length && oneOffs[exIdx].date < nextDate) {
-      extra += Math.max(0, Number(oneOffs[exIdx].amount) || 0);
-      exIdx += 1;
-    }
-    extra = Math.min(extra, balance);
-    balance -= extra;
-
-    // A statement balance dated in this period replaces the computed one.
     let anchored = false;
-    while (cpIdx < cps.length && cps[cpIdx].date < nextDate) {
-      balance = Math.max(0, cps[cpIdx].balance);
-      anchored = true;
-      cpIdx += 1;
+    // Recurring and what-if extra go in with the scheduled payment.
+    let withPayment = 0;
+    if (recurringExtra && date >= recurringFrom) withPayment += recurringExtra;
+    if (whatIf && additionalFrom && date > additionalFrom) withPayment += whatIf;
+    if (withPayment && balance > 0) {
+      extra += apply({ date, kind: 0, amount: withPayment });
+      rowEvents.push({ date, balance });
+    }
+    while (evIdx < events.length && events[evIdx].date < nextDate) {
+      const e = events[evIdx];
+      extra += apply(e);
+      if (e.kind === 1) anchored = true;
+      rowEvents.push({ date: e.date, balance });
+      evIdx += 1;
     }
 
-    rows.push({ index: k + 1, date, interest, principal, extra, payment: interest + principal, balance, anchored });
+    rows.push({
+      index: k + 1, date, interest, principal, extra, payment: interest + principal,
+      afterPayment, events: rowEvents, balance, anchored,
+    });
   }
 
-  return { rows, startBalance, pi, paidOff: balance === 0 };
+  let status = "paid";
+  if (balance > 0) {
+    // Payments that no longer reduce principal mean it never pays off.
+    const last = rows.at(-1);
+    status = last && last.principal + last.extra === 0 && !last.anchored ? "stalled" : "beyond";
+  }
+  return {
+    rows, originalBalance, preEvents, startBalance, pi, status,
+    paidOff: status === "paid", paidOffOn: status === "paid" ? paidOffOn : null,
+  };
+}
+
+/**
+ * What is owed at the end of `dateStr`, using each payment's and event's own
+ * date: an extra payment later in the month is not counted early.
+ */
+export function balanceOn(schedule, dateStr) {
+  let balance = schedule.originalBalance;
+  for (const e of schedule.preEvents) {
+    if (e.date <= dateStr) balance = e.balance;
+  }
+  for (const row of schedule.rows) {
+    if (row.date > dateStr) break;
+    balance = row.afterPayment;
+    for (const e of row.events) {
+      if (e.date > dateStr) break;
+      balance = e.balance;
+    }
+  }
+  return balance;
 }
 
 // ── Projection for the Home tab ─────────────────────────────────────────────
@@ -261,13 +329,14 @@ export function buildHomeProjection(home, { today, additionalMonthly = 0 }) {
   // Today: payments dated on or before today count as made.
   let todayIdx = -1;
   for (let i = 0; i < fullRows.length && fullRows[i].date <= today; i += 1) todayIdx = i;
-  const currentBalance = todayIdx >= 0 ? fullRows[todayIdx].balance : projected.startBalance;
+  // Balance by actual dates: a payment later this month isn't counted yet.
+  const currentBalance = balanceOn(projected, today);
   const nextPayment = fullRows[todayIdx + 1] ?? null;
   const past = fullRows.slice(0, todayIdx + 1);
   const future = fullRows.slice(todayIdx + 1);
 
-  const payoffDate = projected.paidOff ? rows.at(-1)?.date ?? null : null;
-  const contractPayoffDate = contract.paidOff ? contract.rows.at(-1)?.date ?? null : null;
+  const payoffDate = projected.paidOffOn;
+  const contractPayoffDate = contract.paidOffOn;
   const monthsSaved = payoffDate && contractPayoffDate ? monthsBetween(payoffDate, contractPayoffDate) : null;
   const contractInterest = sum(contract.rows, "interest");
   const projectedInterest = sum(rows, "interest");
@@ -317,13 +386,19 @@ export function buildHomeProjection(home, { today, additionalMonthly = 0 }) {
     ltvPct: currentValue > 0 ? (currentBalance / currentValue) * 100 : null,
     nextPayment,
     payoffDate,
+    // The payment row payoff falls in (chart x-axis points are row dates).
+    payoffRowDate: projected.paidOff ? rows.at(-1)?.date ?? null : null,
     contractPayoffDate,
     monthsSaved,
     paymentsRemaining: future.length,
     interestPaid: sum(past, "interest"),
     interestRemaining: sum(future, "interest"),
     interestSaved: contractInterest - projectedInterest,
-    neverPaysOff: !projected.paidOff,
+    // `stalled`: payments stopped reducing principal. `beyond`: still
+    // amortizing when the projection ends (horizonDate), just very slowly.
+    neverPaysOff: projected.status === "stalled",
+    beyondHorizon: projected.status === "beyond",
+    horizonDate: projected.status === "beyond" ? rows.at(-1)?.date ?? null : null,
     pmiAutoEndDate: pmiEndsDate,
     pmiRequestDate,
     postPayoffMonthly: monthlyHoldingCost(postPayoffCost),
