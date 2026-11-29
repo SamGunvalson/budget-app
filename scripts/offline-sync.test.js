@@ -3044,6 +3044,31 @@ test("swrRead surfaces a server rejection on a cold cache instead of empty data"
   );
 });
 
+test("swrRead does not notify when a cold read stays empty (no refetch loop)", async () => {
+  setOnline(true);
+  const cache = await load(sources.cache, { "./connectivity": await loadConnectivity() });
+  const notified = [];
+  const unsubscribe = cache.subscribeTable("user_preferences", () => notified.push("pref"));
+  const read = (fresh, store) => {
+    let stored;
+    return cache.swrRead({
+      key: `user_preferences:${Math.random()}`,
+      table: "user_preferences",
+      isEmpty: (v) => v === undefined,
+      readCache: async () => stored,
+      fetchFresh: async () => fresh,
+      writeCache: async (value) => { if (store) stored = value; },
+    });
+  };
+  // Never-set preference: server says null and nothing is cached.
+  assert.equal(await read(null, false), null);
+  assert.deepEqual(notified, []);
+  // A real value lands in the cache, so consumers hear about it.
+  assert.deepEqual(await read({ a: 1 }, true), { a: 1 });
+  assert.deepEqual(notified, ["pref"]);
+  unsubscribe?.();
+});
+
 test("swrRead falls back to the cache when the backend is unreachable on a cold read", async () => {
   setOnline(true);
   const cache = await load(sources.cache, { "./connectivity": await loadConnectivity() });

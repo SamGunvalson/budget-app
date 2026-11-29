@@ -210,7 +210,21 @@ export async function swrRead({
       } catch (err) {
         console.warn(`[cache] writeCache for ${key} failed:`, err);
       }
-      if (table) notifyTable(table);
+      // An empty answer that leaves the cache empty (e.g. a never-set
+      // preference reading null) changed nothing for anyone. Notifying then
+      // would invalidate this query, refetch it cold, and notify again in an
+      // endless loop of identical requests.
+      if (table) {
+        let unchanged = false;
+        if (fresh == null || isEmpty(fresh)) {
+          try {
+            unchanged = isEmpty(await readCache());
+          } catch {
+            unchanged = false;
+          }
+        }
+        if (!unchanged) notifyTable(table);
+      }
       return fresh;
     } catch (err) {
       // Nothing cached and the fetch failed.
