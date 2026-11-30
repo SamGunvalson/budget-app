@@ -279,7 +279,6 @@ import {
   bulkUpdateTransactions as _bulkUpdateTransactions,
   bulkConfirmTransactions as _bulkConfirmTransactions,
   bulkSkipTransactions as _bulkSkipTransactions,
-  getTransactionsYTD as _getTransactionsYTD,
   getTransactionsForYear as _getTransactionsForYear,
   getPendingReviewCount as _getPendingReviewCount,
 } from "./transactions";
@@ -1206,42 +1205,6 @@ export async function updateLinkedTransferOffline(id, updates) {
       ];
     },
   );
-}
-
-/**
- * Fetch YTD transactions — cache-first SWR.
- */
-export async function getTransactionsYTDOffline({ year, throughMonth }) {
-  return swrRead({
-    key: `transactions:ytd:${year}:${throughMonth}`,
-    table: "transactions",
-    readCache: () => readTransactionsYTDFromCache({ year, throughMonth }),
-    fetchFresh: () => _getTransactionsYTD({ year, throughMonth }),
-    writeCache: (rows, meta) =>
-      cacheTransactions(rows, { year, throughMonth }, meta),
-  });
-}
-
-async function readTransactionsYTDFromCache({ year, throughMonth }) {
-  const startDate = `${year}-01-01`;
-  const endMonth = throughMonth === 12 ? 1 : throughMonth + 1;
-  const endYear = throughMonth === 12 ? year + 1 : year;
-  const endDate = `${endYear}-${String(endMonth).padStart(2, "0")}-01`;
-
-  let rows = await db.transactions.toArray();
-  rows = rows.filter(
-    (r) =>
-      !r.deleted_at &&
-      r.transaction_date >= startDate &&
-      r.transaction_date < endDate,
-  );
-
-  rows = await attachJoins(rows);
-
-  rows.sort((a, b) =>
-    (b.transaction_date || "").localeCompare(a.transaction_date || ""),
-  );
-  return rows;
 }
 
 /**
@@ -2303,7 +2266,6 @@ import {
   createBudgetPlan as _createBudgetPlan,
   updateBudgetPlan as _updateBudgetPlan,
   getBudgetItems as _getBudgetItems,
-  upsertBudgetItem as _upsertBudgetItem,
   upsertBudgetItems as _upsertBudgetItems,
 } from "./budgets";
 
@@ -2393,29 +2355,8 @@ export async function getBudgetItemsOffline(budgetPlanId) {
   });
 }
 
-export async function upsertBudgetItemOffline(itemData) {
-  const cached = await db.budget_items
-    .where("[budget_plan_id+category_id]")
-    .equals([itemData.budget_plan_id, itemData.category_id])
-    .first();
-  const result = await tryOnlineWrite(
-    "budget_items",
-    [cached?.id],
-    () => _upsertBudgetItem(itemData),
-    {
-      budget_plans: [itemData.budget_plan_id],
-      categories: [itemData.category_id],
-    },
-  );
-  if (!result.offline) {
-    await cacheWritten("budget_items", [result.data]);
-    return result.data;
-  }
-  return queueBudgetItemOffline(itemData);
-}
-
 /**
- * Bulk form of `upsertBudgetItemOffline`: one backend request when online,
+ * Upsert budget items: one backend request when online,
  * per-item queueing when offline.
  * @param {Array<{ budget_plan_id: string, category_id: string, planned_amount: number }>} items
  */
@@ -2490,37 +2431,15 @@ import {
   isSpendingCredit as _isSpendingCredit,
   isIncomeDebit as _isIncomeDebit,
   isSettledTransaction as _isSettledTransaction,
-  toDateString,
   getTodayString,
 } from "../utils/helpers";
 
 import {
   getPlanVsActual as _getPlanVsActual,
-  getPlanVsActualYTD as _getPlanVsActualYTD,
 } from "./budgets";
 
-import {
-  getMonthlySpendingTrend as _getMonthlySpendingTrend,
-  getYearlySpendingTrend as _getYearlySpendingTrend,
-} from "./analytics";
 
 import { getTransactionYears as _getTransactionYears } from "./transactions";
-
-const SHORT_MONTHS = [
-  "",
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
 
 const CATEGORY_TYPE_ORDER = { income: 0, needs: 1, wants: 2, savings: 3 };
 
@@ -2651,158 +2570,7 @@ export async function getPlanVsActualOffline({ month, year, asOf = null }) {
   });
 }
 
-/**
- * Plan-vs-Actual YTD — SWR over the `get_plan_vs_actual_ytd` RPC.
- */
-export async function getPlanVsActualYTDOffline({
-  year,
-  throughMonth,
-  asOf = null,
-}) {
-  const cacheKey = `pva:ytd:${year}-${throughMonth}${asOf ? `:asof:${asOf}` : ""}`;
-  return rpcRead({
-    key: cacheKey,
-    fetchFresh: async () => {
-      const result = await tryOnline(() =>
-        _getPlanVsActualYTD({ year, throughMonth, asOf }),
-      );
-      if (!result.offline) return fromServer(result.data);
-      return computePlanVsActualFromCache({
-        month: throughMonth,
-        year,
-        ytd: true,
-        asOf,
-      });
-    },
-    isEmpty: (v) => v == null,
-  });
-}
-
 // ── Spending trends ────────────────────────────────────────────────────────
-
-function aggregateTrendFromCacheRows(
-  rows,
-  { months, endMonth, endYear, asOf = null },
-) {
-  const anchorEnd =
-    endMonth != null && endYear != null
-      ? new Date(endYear, endMonth, 0)
-      : new Date();
-  const startDate = new Date(
-    anchorEnd.getFullYear(),
-    anchorEnd.getMonth() - months + 1,
-    1,
-  );
-  const startStr = toDateString(startDate);
-  const endStr = toDateString(anchorEnd);
-
-  const map = {};
-  for (const t of rows) {
-    if (t.deleted_at) continue;
-    if (t.transaction_date < startStr || t.transaction_date > endStr) continue;
-    if (!_isSettledTransaction(t, asOf)) continue;
-    const cat = t.categories;
-    if (cat?.type === "transfer") continue;
-
-    const d = new Date(t.transaction_date);
-    const y = d.getUTCFullYear();
-    const m = d.getUTCMonth() + 1;
-    const key = `${y}-${String(m).padStart(2, "0")}`;
-    if (!map[key]) {
-      map[key] = { key, year: y, month: m, spent: 0, income: 0, count: 0 };
-    }
-    if (_isTrueIncome(t)) {
-      map[key].income += Math.abs(t.amount);
-    } else if (_isIncomeDebit(t)) {
-      map[key].income -= Math.abs(t.amount);
-    } else if (_isSpendingCredit(t)) {
-      map[key].spent -= Math.abs(t.amount);
-      map[key].count += 1;
-    } else {
-      map[key].spent += Math.abs(t.amount);
-      map[key].count += 1;
-    }
-  }
-  return Object.values(map)
-    .sort((a, b) => a.key.localeCompare(b.key))
-    .map((m) => ({ ...m, label: `${SHORT_MONTHS[m.month]} ${m.year}` }));
-}
-
-async function loadCacheTransactionsWithCategoryJoin() {
-  return attachJoins(await db.transactions.toArray(), { accounts: false });
-}
-
-export async function getMonthlySpendingTrendOffline(opts = {}) {
-  const m = opts.months ?? 6;
-  const em = opts.endMonth ?? "";
-  const ey = opts.endYear ?? "";
-  const cacheKey = `trend:m:${m}:${ey}-${em}${opts.asOf ? `:asof:${opts.asOf}` : ""}`;
-  return rpcRead({
-    key: cacheKey,
-    fetchFresh: async () => {
-      const result = await tryOnline(() => _getMonthlySpendingTrend(opts));
-      if (!result.offline) return fromServer(result.data);
-      const rows = await loadCacheTransactionsWithCategoryJoin();
-      return aggregateTrendFromCacheRows(rows, {
-        months: opts.months ?? 6,
-        endMonth: opts.endMonth,
-        endYear: opts.endYear,
-        asOf: opts.asOf ?? null,
-      });
-    },
-    isEmpty: (v) => v == null,
-  });
-}
-
-export async function getYearlySpendingTrendOffline(opts = {}) {
-  const yrs = opts.years ?? 2;
-  const em = opts.endMonth ?? "";
-  const ey = opts.endYear ?? "";
-  const cacheKey = `trend:y:${yrs}:${ey}-${em}${opts.asOf ? `:asof:${opts.asOf}` : ""}`;
-  return rpcRead({
-    key: cacheKey,
-    fetchFresh: async () => {
-      const result = await tryOnline(() => _getYearlySpendingTrend(opts));
-      if (!result.offline) return fromServer(result.data);
-
-      // Fold from cached transactions with the same accounting rules.
-      const rows = await loadCacheTransactionsWithCategoryJoin();
-      const years = opts.years ?? 2;
-      const anchorEnd =
-        opts.endMonth != null && opts.endYear != null
-          ? new Date(opts.endYear, opts.endMonth, 0)
-          : new Date();
-      const startYear = anchorEnd.getFullYear() - years + 1;
-      const startStr = `${startYear}-01-01`;
-      const endStr = toDateString(anchorEnd);
-
-      const map = {};
-      for (const t of rows) {
-        if (t.deleted_at) continue;
-        if (t.transaction_date < startStr || t.transaction_date > endStr)
-          continue;
-        if (!_isSettledTransaction(t, opts.asOf ?? null)) continue;
-        const cat = t.categories;
-        if (cat?.type === "transfer") continue;
-        const y = new Date(t.transaction_date).getUTCFullYear();
-        if (!map[y]) map[y] = { year: y, spent: 0, income: 0, count: 0 };
-        if (_isTrueIncome(t)) {
-          map[y].income += Math.abs(t.amount);
-        } else if (_isIncomeDebit(t)) {
-          map[y].income -= Math.abs(t.amount);
-        } else if (_isSpendingCredit(t)) {
-          map[y].spent -= Math.abs(t.amount);
-          map[y].count += 1;
-        } else {
-          map[y].spent += Math.abs(t.amount);
-          map[y].count += 1;
-        }
-      }
-      return Object.values(map).sort((a, b) => a.year - b.year);
-    },
-    isEmpty: (v) => v == null,
-  });
-}
 
 // ── Transaction years ──────────────────────────────────────────────────────
 

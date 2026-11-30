@@ -143,9 +143,6 @@ export async function writeRpcCache(key, value) {
   }
 }
 
-// `newId` lives in utils/ids.js; re-exported here for existing importers.
-export { newId } from "../utils/ids";
-
 // Pending-sync counter state; see the Phase 5 notes further down.
 let _pendingCountCache = null; // null = not initialised yet
 let _pendingCountInit = null; // in-flight initial scan
@@ -486,11 +483,6 @@ export async function getTableLastSynced(tableName) {
 // ── Helper: count rows in a table (used to detect a cold cache) ──
 export async function getTableRowCount(tableName) {
   return db.table(tableName).count();
-}
-
-// ── Helper: get all pending-sync records from a table ──
-export async function getPendingRecords(tableName) {
-  return db.table(tableName).where("_offline").equals(1).toArray();
 }
 
 // ── Phase 5: O(1) pending-sync counter ─────────────────────────────────────

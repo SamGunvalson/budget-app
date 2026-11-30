@@ -621,7 +621,7 @@ Used by: Budgets (left in plan), Accounts (net worth), Accounts → Cashflow
 (lowest cash), Splits (balance), and the Reports stat rows. Keep one forest
 card per screen.
 
-**Report stat rows** use `StatCards` (`src/components/reports/StatCards.jsx`):
+**Report stat rows:**
 the first card is the forest headline, and the rest are plain panels with an eyebrow label and an **ink**
 figure. Don't color figures by meaning (no orange "actual", no red
 "highest"); `negative: true` marks a bad outcome (peach on forest, red on

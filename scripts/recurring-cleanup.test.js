@@ -40,7 +40,6 @@ async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
     "../utils/ids": { newId: () => randomUUID() },
     "date-fns": { addDays, format, isAfter, startOfDay },
     "../utils/recurringCalculations": {
-      getPendingOccurrences: () => [],
       getOccurrencesInRange: (template) => template.occurrences || [],
     },
     "./partnerships": { getPartnership: () => null, getPartnerId: () => null },
@@ -61,19 +60,6 @@ async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
   await module.evaluate();
   return { recurring: module.namespace, calls };
 }
-
-test("standalone cleanup uses the scoped RPC and local today's cutoff", async () => {
-  const { recurring, calls } = await loadRecurring({ rpcs: [{ data: 2, error: null }] });
-  await recurring.clearProjectedTransactionsForTemplate("template");
-  assert.deepEqual(calls, [{
-    name: "soft_delete_recurring_projections",
-    args: {
-      p_template_ids: ["template"],
-      p_transaction_ids: null,
-      p_from_date: format(startOfDay(new Date()), "yyyy-MM-dd"),
-    },
-  }]);
-});
 
 test("family refresh clears inactive children, resets markers, and then regenerates", async () => {
   const { recurring, calls } = await loadRecurring({

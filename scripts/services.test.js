@@ -159,29 +159,29 @@ test("SVC-12: deleteTransaction still deletes both legs and returns both ids", a
   assert.deepEqual(await transactions.deleteTransaction("main"), ["main", "companion"]);
 });
 
-test("SVC-12: skipTransaction skips the unposted companion leg, companion first", async () => {
+test("SVC-12: bulkSkipTransactions skips the unposted companion leg, companion first", async () => {
   const { transactions, calls, byId } = await loadTransactions();
-  assert.equal(await transactions.skipTransaction("main"), "main");
+  assert.deepEqual(await transactions.bulkSkipTransactions(["main"]), ["main", "companion"]);
   assert.deepEqual(deletedIds(calls), ["companion", "main"]);
   assert.ok(byId.main.deleted_at && byId.companion.deleted_at);
 });
 
-test("SVC-12: skipTransaction fails without deleting the requested leg if the companion fails", async () => {
+test("SVC-12: bulkSkipTransactions fails without deleting the requested leg if the companion fails", async () => {
   const { transactions, byId } = await loadTransactions({ failRpcFor: "companion" });
-  await assert.rejects(transactions.skipTransaction("main"), (err) => err.message === "cannot delete companion");
+  await assert.rejects(transactions.bulkSkipTransactions(["main"]), (err) => err.message === "cannot delete companion");
   assert.equal(byId.main.deleted_at, undefined);
 });
 
-test("SVC-12: skipTransaction never removes a posted companion; unpaired rows are unchanged", async () => {
+test("SVC-12: bulkSkipTransactions never removes a posted companion; unpaired rows are unchanged", async () => {
   const { transactions, calls } = await loadTransactions();
-  await transactions.skipTransaction("pending-leg");
-  await transactions.skipTransaction("plain");
+  await transactions.bulkSkipTransactions(["pending-leg"]);
+  await transactions.bulkSkipTransactions(["plain"]);
   assert.deepEqual(deletedIds(calls), ["pending-leg", "plain"]);
 });
 
-test("SVC-12: confirmTransaction posts the companion leg and returns the requested row", async () => {
+test("SVC-12: bulkConfirmTransactions posts the companion leg and returns the requested row", async () => {
   const { transactions, byId } = await loadTransactions();
-  const confirmed = await transactions.confirmTransaction("main");
+  const [confirmed] = await transactions.bulkConfirmTransactions(["main"]);
   assert.equal(confirmed.id, "main");
   assert.equal(confirmed.status, "posted");
   assert.equal(byId.companion.status, "posted");
@@ -352,7 +352,7 @@ test("account statement cycle is normalized and sent on create and update", asyn
     "../utils/helpers": { ...helpers },
     "../utils/accountRules": { ...accountRules },
   });
-  const { normalizeStatementCycle, STATEMENT_CYCLE_FIELDS } = accountRules;
+  const { normalizeStatementCycle } = accountRules;
 
   assert.deepEqual(normalizeStatementCycle({}), {});
   assert.deepEqual(
@@ -377,7 +377,7 @@ test("account statement cycle is normalized and sent on create and update", asyn
   // Partial updates leave unspecified cycle fields untouched.
   await accounts.updateAccount("card", { name: "Visa" });
   const nameOnly = fake.calls[1].steps.find((s) => s.method === "update").args[0];
-  for (const field of STATEMENT_CYCLE_FIELDS) assert.ok(!(field in nameOnly));
+  for (const field of ["statement_close_day", "payment_due_day", "payment_account_id"]) assert.ok(!(field in nameOnly));
 
   await accounts.updateAccount("card", { payment_due_day: null, payment_account_id: "" });
   const cleared = fake.calls[2].steps.find((s) => s.method === "update").args[0];

@@ -73,14 +73,6 @@ export function formatAxisDollar(v) {
 }
 
 /**
- * Signed axis formatter (for charts that show negative values).
- */
-export function formatAxisDollarSigned(v) {
-  const val = _safeModeEnabled ? scrambleDollars(v) : v;
-  return `${val < 0 ? "-" : ""}$${Math.abs(val).toLocaleString()}`;
-}
-
-/**
  * Axis formatter for chart values that were ALREADY masked when the chart
  * data was built (i.e. produced by `toDollars(cents)` without `{ raw: true }`).
  * Never masks again, so tick labels agree with the drawn geometry. Do not

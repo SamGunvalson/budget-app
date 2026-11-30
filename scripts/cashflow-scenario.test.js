@@ -4,7 +4,6 @@ import {
   buildCashflowScenario,
   clampedDate,
   computeStatementPayments,
-  headroomFrom,
   itemLegs,
   itemSettlementInfo,
   resolveAccountRoles,
@@ -248,13 +247,6 @@ test("cards without a payer stay unsettled and count as card debt", () => {
   assert.equal(result.scenario.reserve.at(-1), 1000000);
   assert.equal(result.summary.belowCushion, true);
   assert.equal(result.summary.headroom, -100000);
-});
-
-test("headroom looks only at the chosen date and later", () => {
-  const dates = ["2026-11-17", "2026-11-18", "2026-11-19"];
-  assert.equal(headroomFrom([100, 50, 300], dates, "2026-11-17", 20), 30);
-  assert.equal(headroomFrom([100, 50, 300], dates, "2026-11-19", 20), 280);
-  assert.equal(headroomFrom([100], ["2026-11-17"], "2027-01-01", 0), null);
 });
 
 test("item settlement info says when a card charge is paid", () => {

@@ -25,12 +25,10 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import useAuth from "./useAuth";
 import {
-  // transactions
   getTransactionsOffline,
   getTransactionsForYearOffline,
   getPendingReviewCountOffline,
   getTransactionYearsOffline,
-  // accounts
   getAccountsOffline,
   getAccountBalancesOffline,
   getNetWorthHistoryOffline,
@@ -38,17 +36,11 @@ import {
   getAccountBalanceHistoryOffline,
   getUpcomingTransactionsOffline,
   getCardPaymentsOffline,
-  // categories
   getCategoriesOffline,
-  // user preferences
   getUserPreferenceOffline,
-  // budgets
   getBudgetPlanOffline,
   getBudgetItemsOffline,
   getPlanVsActualOffline,
-  // recurring
-  getTemplatesForAccountOffline,
-  // analytics
 } from "../services/offlineAware";
 import { getPartnership, getPartnerEmail, getPartnerId } from "../services/partnerships";
 import { computeBalance, getSplitExpenses } from "../services/splitExpenses";
@@ -321,14 +313,6 @@ export function usePlanVsActual(
 }
 
 // ── Recurring templates ───────────────────────────────────────────────────
-
-export function useTemplatesForAccount(accountId, { enabled = true } = {}) {
-  return useQuery({
-    queryKey: ["recurring_templates", "forAccount", accountId],
-    queryFn: () => getTemplatesForAccountOffline(accountId),
-    enabled: enabled && !!accountId,
-  });
-}
 
 /**
  * Distinct transaction years (earliest → currentYear+1) via the

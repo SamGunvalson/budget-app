@@ -2,7 +2,6 @@ import { db, getCurrentUser } from "./backend";
 import { newId } from "../utils/ids";
 import { format, addDays, startOfDay, isAfter } from "date-fns";
 import {
-  getPendingOccurrences,
   getOccurrencesInRange,
 } from "../utils/recurringCalculations";
 import { getPartnership, getPartnerId } from "./partnerships";
@@ -321,17 +320,6 @@ export async function getRecurringTemplateById(id) {
   return data;
 }
 
-/**
- * Soft-delete all future projected and pending transactions generated from a specific
- * recurring template. Call this before updating a template so stale projections
- * are cleared and regenerated with the updated settings.
- * Posted transactions are intentionally left untouched.
- * @param {string} templateId
- */
-export async function clearProjectedTransactionsForTemplate(templateId) {
-  await clearFutureProjectedPendingForTemplateIds([templateId]);
-}
-
 async function getTemplateFamilyIds(
   templateId,
   { includeSiblingsForChild = true } = {},
@@ -377,28 +365,6 @@ async function resetProjectedThroughForTemplateIds(templateIds) {
     .update({ projected_through: null })
     .in("id", templateIds);
   if (error) throw error;
-}
-
-/**
- * Clear future stale projected/pending transactions for a template (standalone or
- * group), then reset projected_through on the template and its children.
- *
- * Unlike clearProjectedTransactionsForTemplate, this function:
- *  - Re-fetches children from the DB (not React state) so it catches all active
- *    children including any that may have been missed by a stale UI snapshot.
- *  - Also clears deactivated children (is_active=false) that may still have
- *    projected/pending transactions lingering from before they were removed.
- *  - Resets projected_through to NULL so the system knows projections are stale.
- *
- * Call this AFTER updating the template (so the RPC has already created/removed
- * children) and BEFORE calling generateProjectedTransactions.
- *
- * @param {string} templateId - Parent template ID (or standalone template ID)
- */
-export async function clearAllProjectionsForTemplate(templateId) {
-  const templateIds = await getTemplateFamilyIds(templateId);
-  await clearFutureProjectedPendingForTemplateIds(templateIds);
-  await resetProjectedThroughForTemplateIds(templateIds);
 }
 
 /**
@@ -654,157 +620,6 @@ async function applyAsLinkedTransfer(user, template, dateStr, opts = {}) {
     data.find((row) => row.account_id === template.account_id),
     data.find((row) => row.account_id === template.to_account_id),
   ];
-}
-
-/**
- * Apply all pending recurring templates for the current user.
- * For each template, creates any transactions that are due but haven't been applied.
- * Updates last_applied on each template.
- *
- * Handles:
- *  - Regular income/expense templates → single transaction each
- *  - Transfer templates → dual-entry transaction pairs
- *  - Group parents → apply each child + auto net deposit
- *
- * @param {Date} [today] override for testability
- * @returns {Promise<{ applied: number, transactions: Array }>}
- */
-export async function applyRecurringTemplates(today) {
-  const templates = await getRecurringTemplates();
-  const user = await getCurrentUser();
-  const createdTransactions = [];
-
-  for (const template of templates) {
-    const pending = getPendingOccurrences(template, today);
-    if (pending.length === 0) continue;
-
-    if (template.is_group_parent) {
-      // ── Group parent: apply each child line item as a transaction ──
-      const children = template.children || [];
-
-      for (const date of pending) {
-        const dateStr = format(date, "yyyy-MM-dd");
-
-        // Apply each child line item
-        for (const child of children) {
-          // Inherit payee from parent if child doesn't have one
-          const childWithPayee = {
-            ...child,
-            payee: child.payee || template.payee,
-          };
-          const opts = {
-            recurring_template_id: child.id,
-            recurring_occurrence_date: dateStr,
-            status: child.auto_confirm ?? template.auto_confirm ? "posted" : "pending",
-          };
-          try {
-            if (childWithPayee.is_transfer && childWithPayee.to_account_id) {
-              const [out, inc] = await applyAsTransfer(
-                user,
-                childWithPayee,
-                dateStr,
-                opts,
-              );
-              createdTransactions.push(out, inc);
-            } else if (
-              !childWithPayee.is_transfer &&
-              childWithPayee.to_account_id
-            ) {
-              const [main, comp] = await applyAsLinkedTransfer(
-                user,
-                childWithPayee,
-                dateStr,
-                opts,
-              );
-              createdTransactions.push(main, comp);
-            } else {
-              const tx = await applyAsTransaction(
-                user,
-                childWithPayee,
-                dateStr,
-                opts,
-              );
-              createdTransactions.push(tx);
-            }
-          } catch (err) {
-            // 23505 = unique violation — this occurrence was already applied; skip silently
-            if (err?.code === "23505") continue;
-            console.error(
-              `Failed to apply group child "${childWithPayee.description}" for ${dateStr}:`,
-              err,
-            );
-          }
-        }
-      }
-
-      // Update last_applied on parent and all children
-      const latestDate = format(pending[pending.length - 1], "yyyy-MM-dd");
-      await db
-        .from("recurring_templates")
-        .update({ last_applied: latestDate })
-        .eq("id", template.id);
-      for (const child of children) {
-        await db
-          .from("recurring_templates")
-          .update({ last_applied: latestDate })
-          .eq("id", child.id);
-      }
-    } else {
-      // ── Standalone template (non-group) ──
-      for (const date of pending) {
-        const dateStr = format(date, "yyyy-MM-dd");
-        const opts = {
-          recurring_template_id: template.id,
-          recurring_occurrence_date: dateStr,
-          status: template.auto_confirm ? "posted" : "pending",
-        };
-
-        try {
-          if (template.is_transfer && template.to_account_id) {
-            const [out, inc] = await applyAsTransfer(user, template, dateStr, opts);
-            createdTransactions.push(out, inc);
-          } else if (!template.is_transfer && template.to_account_id) {
-            const [main, comp] = await applyAsLinkedTransfer(
-              user,
-              template,
-              dateStr,
-              opts,
-            );
-            createdTransactions.push(main, comp);
-          } else {
-            const tx = await applyAsTransaction(user, template, dateStr, opts);
-            createdTransactions.push(tx);
-          }
-        } catch (err) {
-          // 23505 = unique violation — already applied; skip silently
-          if (err?.code === "23505") continue;
-          console.error(
-            `Failed to apply recurring "${template.description}" for ${dateStr}:`,
-            err,
-          );
-        }
-      }
-
-      // Update last_applied to the latest pending date
-      const latestDate = pending[pending.length - 1];
-      const { error: updateErr } = await db
-        .from("recurring_templates")
-        .update({ last_applied: format(latestDate, "yyyy-MM-dd") })
-        .eq("id", template.id);
-
-      if (updateErr) {
-        console.error(
-          `Failed to update last_applied for "${template.description}":`,
-          updateErr,
-        );
-      }
-    }
-  }
-
-  return {
-    applied: createdTransactions.length,
-    transactions: createdTransactions,
-  };
 }
 
 // ── Projected Transaction Lifecycle ──

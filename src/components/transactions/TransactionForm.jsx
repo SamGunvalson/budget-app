@@ -2,7 +2,7 @@ import { useState } from 'react';
 import AmountInput from '../common/AmountInput';
 import { categoryLabel, resolveCategoryId, selectableCategories } from '../../utils/categoryArchive';
 import { toCents, toDollars, formatCurrency, CATEGORY_TYPE_ORDER, CATEGORY_TYPE_LABELS, maskAccountName, getTodayString } from '../../utils/helpers';
-import { ACCOUNT_TYPES, isAssetAccount } from '../../services/accounts';
+import { isAssetAccount } from '../../services/accounts';
 import { categoryIdForTransactionType, isToAmountFieldVisible, toAmountForAccountError } from '../../utils/transactionFormRules';
 
 function InfoTip({ text }) {

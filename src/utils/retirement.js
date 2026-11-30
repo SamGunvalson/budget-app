@@ -122,12 +122,6 @@ export function rmdDue(inputs, age, traditional) {
   return divisor ? Math.round(traditional / divisor) : 0;
 }
 
-/** Total real income (cents) in plan year `t`. */
-export function incomeAt(inputs, t, priceIndex = 1) {
-  const p = incomeParts(inputs, t, priceIndex);
-  return p.ss + p.ordinary + p.free;
-}
-
 function portfolioReturn(inputs, row) {
   const w = clampInt(inputs.stockPct ?? 75, 0, 100) / 100;
   return w * row.stocks + (1 - w) * row.bonds - (inputs.expenseBp ?? 0) / 10000;

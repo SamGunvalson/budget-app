@@ -85,30 +85,6 @@ export async function getBudgetItems(budgetPlanId) {
 }
 
 /**
- * Upsert (create or update) a single budget item.
- * Uses the unique (budget_plan_id, category_id) constraint.
- * @param {{ budget_plan_id: string, category_id: string, planned_amount: number }} item
- * @returns {Promise<Object>} upserted row
- */
-export async function upsertBudgetItem({
-  budget_plan_id,
-  category_id,
-  planned_amount,
-}) {
-  const { data, error } = await db
-    .from("budget_items")
-    .upsert(
-      { budget_plan_id, category_id, planned_amount },
-      { onConflict: "budget_plan_id,category_id" },
-    )
-    .select("*, categories(id, name, color, type)")
-    .single();
-
-  if (error) throw error;
-  return data;
-}
-
-/**
  * Fetch plan-vs-actual data for a given month/year.
  *
  * Backed by the `get_plan_vs_actual` Postgres RPC (Phase 3) — one round-trip
@@ -148,25 +124,6 @@ function coercePlanVsActualPayload(payload) {
     plannedIncome: Number(payload.plannedIncome) || 0,
     actualIncome: Number(payload.actualIncome) || 0,
   };
-}
-
-/**
- * Fetch plan-vs-actual data aggregated across Jan..throughMonth of the given year (YTD).
- *
- * Backed by the `get_plan_vs_actual_ytd` Postgres RPC (Phase 3).  Same shape
- * and accounting rules as `getPlanVsActual`, just summed across months 1..N.
- *
- * @param {{ year: number, throughMonth: number, asOf?: string|null }} params
- * @returns {Promise<{ categories: Array, plannedIncome: number, actualIncome: number }>}
- */
-export async function getPlanVsActualYTD({ year, throughMonth, asOf = null }) {
-  const { data, error } = await db.rpc("get_plan_vs_actual_ytd", {
-    p_year: year,
-    p_through_month: throughMonth,
-    ...(asOf ? { p_as_of: asOf } : {}),
-  });
-  if (error) throw error;
-  return coercePlanVsActualPayload(data);
 }
 
 /**

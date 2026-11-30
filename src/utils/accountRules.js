@@ -1,13 +1,6 @@
 // Pure account rules shared by the account service and offline wrappers.
 // No imports, so tests and the offline layer can load it directly.
 
-/** Statement-cycle columns on `accounts` (credit card settlement settings). */
-export const STATEMENT_CYCLE_FIELDS = [
-  "statement_close_day",
-  "payment_due_day",
-  "payment_account_id",
-];
-
 function normalizeCycleDay(value, field) {
   if (value === null || value === undefined || value === "") return null;
   const day = Number(value);

@@ -242,7 +242,7 @@ async function loadOfflineAware({ services = {}, flush = async () => {}, base, s
     "./connectivity": await loadConnectivity(),
     "./offlineDb": { ...offlineDb },
     "../utils/syncQueue": { ...syncQueue },
-    "../utils/ids": { newId: offlineDb.newId },
+    "../utils/ids": { ...(await load(sources.ids, {})) },
     "./cache": cache,
     "./sync": sync
       ? { ...sync }
@@ -580,7 +580,7 @@ const failIfCalled = (name) => async () => {
 // A flush that pushes everything successfully, like a working sync engine.
 const flushAll = async ({ db, offlineDb }) => {
   for (const name of ["transactions", "accounts"]) {
-    for (const row of await offlineDb.getPendingRecords(name)) {
+    for (const row of await offlineDb.db.table(name).where("_offline").equals(1).toArray()) {
       await offlineDb.markSynced(name, row.id, row._offlineAt);
     }
   }
@@ -1370,7 +1370,7 @@ const refusingServices = {
     createTransfer: failIfCalled("createTransfer"),
     bulkUpdateTransactions: failIfCalled("bulkUpdateTransactions"),
   },
-  "./budgets": { upsertBudgetItem: failIfCalled("upsertBudgetItem") },
+  "./budgets": { upsertBudgetItems: failIfCalled("upsertBudgetItems") },
 };
 
 test("follow-up 1: a create referencing an unsynced account or category is queued behind it", async () => {
@@ -1413,11 +1413,11 @@ test("follow-up 1: an edit that moves a row onto an unsynced account or category
 
   await offlineAware.updateTransactionOffline("t1", { account_id: account.id });
   await offlineAware.bulkUpdateTransactionsOffline([{ id: "t2", category_id: category.id }]);
-  const item = await offlineAware.upsertBudgetItemOffline({
+  const item = (await offlineAware.upsertBudgetItemsOffline([{
     budget_plan_id: plan.id,
     category_id: "c-food",
     planned_amount: 40000,
-  });
+  }]))[0];
 
   assert.deepEqual(await pendingActions(db), { t1: "update", t2: "update" });
   assert.equal((await db.transactions.get("t1")).account_id, account.id);
@@ -1781,7 +1781,7 @@ test("follow-up 8: transfer group ids are generated where crypto.randomUUID is u
 
     const { offlineAware } = await loadOfflineAware();
     await offlineAware.setUserPreferenceOffline("theme", "dark");
-    const item = await offlineAware.upsertBudgetItemOffline({ budget_plan_id: "p1", category_id: "c1", planned_amount: 100 });
+    const item = (await offlineAware.upsertBudgetItemsOffline([{ budget_plan_id: "p1", category_id: "c1", planned_amount: 100 }]))[0];
     assert.match(item.id, UUID);
   } finally {
     Object.defineProperty(globalThis, "crypto", original);
@@ -1796,14 +1796,14 @@ test("follow-up 9: edits to unsynced creates stay queued creates in every wrappe
     services: {
       "./accounts": refuse("updateAccount", "closeAccount", "reopenAccount"),
       "./categories": refuse("updateCategory", "setUserPreference", "setCategoryArchived"),
-      "./budgets": refuse("updateBudgetPlan", "upsertBudgetItem"),
+      "./budgets": refuse("updateBudgetPlan", "upsertBudgetItems"),
       "./recurring": refuse("pauseRecurringTemplate", "resumeRecurringTemplate"),
     },
   });
   // Rows created offline earlier that only exist locally so far.
   setOnline(false);
   await offlineAware.setUserPreferenceOffline("theme", "dark");
-  const item = await offlineAware.upsertBudgetItemOffline({ budget_plan_id: "p-synced", category_id: "c-food", planned_amount: 100 });
+  const item = (await offlineAware.upsertBudgetItemsOffline([{ budget_plan_id: "p-synced", category_id: "c-food", planned_amount: 100 }]))[0];
   await offlineDb.putOffline("recurring_templates", { id: "r1", category_id: "c-food", is_paused: false }, "create");
   setOnline(true);
 
@@ -1812,7 +1812,7 @@ test("follow-up 9: edits to unsynced creates stay queued creates in every wrappe
   await offlineAware.reopenAccountOffline(account.id);
   await offlineAware.updateCategoryOffline(category.id, { name: "Renamed category" });
   await offlineAware.updateBudgetPlanOffline(plan.id, { total_income: 600000 });
-  await offlineAware.upsertBudgetItemOffline({ budget_plan_id: "p-synced", category_id: "c-food", planned_amount: 250 });
+  (await offlineAware.upsertBudgetItemsOffline([{ budget_plan_id: "p-synced", category_id: "c-food", planned_amount: 250 }]))[0];
   await offlineAware.setUserPreferenceOffline("theme", "light");
   await offlineAware.pauseRecurringTemplateOffline("r1");
   await offlineAware.resumeRecurringTemplateOffline("r1");
@@ -2283,8 +2283,6 @@ test("OFF-7: cache reads take category and account joins from the live tables", 
 
   const year = byId(await offlineAware.getTransactionsForYearOffline({ year: 2026 }));
   assert.equal(year.t1.categories.type, "needs");
-  const ytd = byId(await offlineAware.getTransactionsYTDOffline({ year: 2026, throughMonth: 3 }));
-  assert.equal(ytd.t1.categories.name, "Food");
 
   const [item] = await offlineAware.getBudgetItemsOffline("p1");
   assert.deepEqual(item.categories, { id: "c-food", name: "Food", color: "#111", type: "needs" });
@@ -2681,7 +2679,6 @@ test("budget items: an online bulk upsert is one backend call and is cached", as
           sent.push(items);
           return items.map((item, i) => ({ id: `srv-${i}`, ...item }));
         },
-        upsertBudgetItem: failIfCalled("upsertBudgetItem"),
       },
     },
   });
