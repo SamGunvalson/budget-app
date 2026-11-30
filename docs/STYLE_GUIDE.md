@@ -7,7 +7,7 @@ surfaces, gold for primary actions, serif display titles, generous whitespace,
 hairline dividers, and restrained shadows. Each page keeps its own accent color.
 Reference mockups: `mockups/mobile-transactions.html` and
 `mockups/monthly-overview.html`. The rollout is tracked in
-[UI_OVERHAUL_PLAN.md](./UI_OVERHAUL_PLAN.md).
+[UI_OVERHAUL_PLAN.md](./archive/UI_OVERHAUL_PLAN.md).
 
 ---
 

@@ -163,6 +163,27 @@ export async function cancelInvite(partnershipId) {
 }
 
 /**
+ * Dissolve an active partnership.
+ * @param {string} partnershipId - ID of the partnership to dissolve
+ * @returns {Promise<Object>} Updated partnership
+ */
+export async function dissolvePartnership(partnershipId) {
+  const { data, error } = await db
+    .from("partnerships")
+    .update({
+      status: "dissolved",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", partnershipId)
+    .eq("status", "active")
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
  * Get the partner's user ID from a partnership object.
  * @param {Object} partnership - Partnership object
  * @param {string} currentUserId - Current user's ID

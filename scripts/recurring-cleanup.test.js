@@ -75,7 +75,16 @@ test("family refresh clears inactive children, resets markers, and then regenera
   assert.deepEqual(await recurring.refreshRecurringTemplateFamily("child"), {
     cleaned: 3, generated: 0,
   });
-  assert.deepEqual(calls[2].args.p_template_ids, ["parent", "child", "inactive-child"]);
+  // Cleanup is scoped to the family and starts today (local), so today's
+  // stale projection is cleared too.
+  assert.deepEqual(calls[2], {
+    name: "soft_delete_recurring_projections",
+    args: {
+      p_template_ids: ["parent", "child", "inactive-child"],
+      p_transaction_ids: null,
+      p_from_date: format(startOfDay(new Date()), "yyyy-MM-dd"),
+    },
+  });
   assert.equal(calls[3].table, "recurring_templates");
   assert.deepEqual(calls[3].steps[0], {
     method: "update", args: [{ projected_through: null }],

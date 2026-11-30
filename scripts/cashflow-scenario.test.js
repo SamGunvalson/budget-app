@@ -249,6 +249,27 @@ test("cards without a payer stay unsettled and count as card debt", () => {
   assert.equal(result.summary.headroom, -100000);
 });
 
+test("headroom looks only at the chosen date and later", () => {
+  // Cash 100 → 50 → 300; the dip to 50 is on the 18th.
+  const series = makeSeries("2026-11-17", "2026-11-19", { chk: 100 }, [
+    { date: "2026-11-18", id: "chk", delta: -50 },
+    { date: "2026-11-19", id: "chk", delta: 250 },
+  ]);
+  const headroomOn = (todayStr) =>
+    buildCashflowScenario({ accounts: [checking], series, cushion: 20, todayStr }).summary.headroom;
+
+  // A low after the chosen date limits headroom.
+  assert.equal(headroomOn("2026-11-17"), 30);
+  // A low before the chosen date does not.
+  assert.equal(headroomOn("2026-11-19"), 280);
+  // No balances on or after the chosen date: no headroom figure.
+  const lastDay = makeSeries("2026-11-17", "2026-11-17", { chk: 100 });
+  assert.equal(
+    buildCashflowScenario({ accounts: [checking], series: lastDay, todayStr: "2027-01-01" }).summary.headroom,
+    null,
+  );
+});
+
 test("item settlement info says when a card charge is paid", () => {
   const byId = { chk: checking, visa: cardA, bare: { id: "bare", type: "credit_card" } };
   const series = makeSeries("2026-11-01", "2026-12-31", { chk: 500000, visa: 0, bare: 0 });
