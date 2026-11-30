@@ -23,6 +23,15 @@ let _userPromise = null;
 let _cacheUnsubscribe = null;
 let _bootstrapState = { status: 'needs_setup', source: null, serverOrigin: null };
 
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
+
+// The Response constructor throws if a body (even '') accompanies a null-body status.
+export const nativeBody = ({ status, data }) => {
+  if (NULL_BODY_STATUSES.has(status)) return null;
+  if (data == null) return '';
+  return typeof data === 'string' ? data : JSON.stringify(data);
+};
+
 const nativeFetch = async (url, init = {}) => {
   const headers = Object.fromEntries(new Headers(init.headers || {}).entries());
   const response = await CapacitorHttp.request({
@@ -35,8 +44,7 @@ const nativeFetch = async (url, init = {}) => {
     readTimeout: 30000,
   });
   const responseHeaders = new Headers(response.headers || {});
-  const body = response.data == null ? '' : typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
-  return new Response(body, { status: response.status, headers: responseHeaders });
+  return new Response(nativeBody(response), { status: response.status, headers: responseHeaders });
 };
 
 const platformFetch = (url, init) => Capacitor.isNativePlatform() ? nativeFetch(url, init) : fetch(url, init);

@@ -45,6 +45,8 @@ BEGIN
   ASSERT NOT has_function_privilege('anon', 'public.get_deleted_transaction_ids(timestamptz)', 'EXECUTE');
   ASSERT has_function_privilege('authenticated', 'public.get_deleted_transaction_ids(timestamptz)', 'EXECUTE');
   ASSERT NOT has_function_privilege('anon', 'public.update_transfer_legs(jsonb)', 'EXECUTE');
+  ASSERT NOT has_function_privilege('anon', 'public.get_skipped_recurring_occurrences(date)', 'EXECUTE');
+  ASSERT has_function_privilege('authenticated', 'public.get_skipped_recurring_occurrences(date)', 'EXECUTE');
 END;
 $$;
 
@@ -242,6 +244,54 @@ BEGIN
     WHERE description = 'Recurring RLS fixture' AND deleted_at IS NULL);
   ASSERT (SELECT deleted_at = '2020-01-01'::timestamptz FROM public.transactions
     WHERE id = '30000000-0000-0000-0000-000000000005');
+END;
+$$;
+
+-- User deletes mark recurring occurrences skipped; projection cleanup does not.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims',
+  '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+
+DO $$
+BEGIN
+  ASSERT public.get_skipped_recurring_occurrences(current_date) = '[]'::jsonb,
+    'Projection cleanup must not mark occurrences skipped';
+  PERFORM public.soft_delete_transaction('30000000-0000-0000-0000-000000000003');
+  PERFORM public.soft_delete_transaction('30000000-0000-0000-0000-000000000007');
+  ASSERT public.get_skipped_recurring_occurrences(current_date) = jsonb_build_array(
+    jsonb_build_object(
+      'recurring_template_id', '10000000-0000-0000-0000-000000000001'::uuid,
+      'occurrence_date', current_date)),
+    'A deleted recurring occurrence must be reported once, keyed by its date';
+  ASSERT public.get_skipped_recurring_occurrences(current_date + 1) = '[]'::jsonb,
+    'Occurrences before p_from must be excluded';
+END;
+$$;
+
+SELECT set_config('request.jwt.claims',
+  '{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
+DO $$
+BEGIN
+  ASSERT public.get_skipped_recurring_occurrences(current_date) = '[]'::jsonb,
+    'Skipped occurrences must be owner-scoped';
+END;
+$$;
+SELECT set_config('request.jwt.claims', '{}', true);
+DO $$
+BEGIN
+  ASSERT public.get_skipped_recurring_occurrences(current_date) = '[]'::jsonb;
+END;
+$$;
+RESET ROLE;
+
+DO $$
+BEGIN
+  ASSERT (SELECT occurrence_skipped FROM public.transactions
+    WHERE id = '30000000-0000-0000-0000-000000000003');
+  ASSERT NOT EXISTS (SELECT 1 FROM public.transactions
+    WHERE description = 'Recurring RLS fixture' AND occurrence_skipped
+      AND id <> '30000000-0000-0000-0000-000000000003'),
+    'Cleanup and non-recurring deletes must leave occurrence_skipped false';
 END;
 $$;
 

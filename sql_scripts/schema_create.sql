@@ -181,6 +181,9 @@ CREATE TABLE transactions (
   -- TRUE once the user edits the amount of a generated statement payment, so
   -- recalculation from the card's statement leaves it alone.
   amount_locked          BOOLEAN     NOT NULL DEFAULT FALSE,
+  -- TRUE when the user deleted this recurring occurrence (soft_delete_transaction),
+  -- so the generator does not recreate it. Projection cleanup leaves it FALSE.
+  occurrence_skipped     BOOLEAN     NOT NULL DEFAULT FALSE,
   created_at             TIMESTAMPTZ DEFAULT NOW(),
   updated_at             TIMESTAMPTZ DEFAULT NOW(),
   deleted_at             TIMESTAMPTZ
@@ -208,6 +211,7 @@ CREATE POLICY "Users can delete their own transactions"
 
 -- Definer access avoids SELECT RLS rejecting the soft-deleted result.
 -- Ownership and live-row checks must remain explicit because this bypasses RLS.
+-- A user-deleted recurring occurrence is marked skipped so it is not regenerated.
 CREATE OR REPLACE FUNCTION public.soft_delete_transaction(txn_id uuid)
 RETURNS void
 LANGUAGE sql
@@ -215,7 +219,8 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
   UPDATE public.transactions
-  SET deleted_at = now(), updated_at = now()
+  SET deleted_at = now(), updated_at = now(),
+      occurrence_skipped = (recurring_template_id IS NOT NULL)
   WHERE id = txn_id AND user_id = auth.uid() AND deleted_at IS NULL;
 $$;
 REVOKE EXECUTE ON FUNCTION public.soft_delete_transaction(uuid) FROM PUBLIC, anon;

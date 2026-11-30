@@ -9,7 +9,7 @@ import * as statementPayments from "../src/utils/statementPayments.js";
 
 const source = readFileSync(new URL("../src/services/recurring.js", import.meta.url), "utf8");
 
-async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
+async function loadRecurring({ queries = [], rpcs = [], skipped = [], overrides = {} } = {}) {
   const calls = [];
   const api = {
     from(table) {
@@ -31,6 +31,8 @@ async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
     },
     async rpc(name, args) {
       calls.push({ name, args });
+      // Every generation pass reads user-skipped occurrences.
+      if (name === "get_skipped_recurring_occurrences") return { data: skipped, error: null };
       assert.ok(rpcs.length, `Unexpected RPC ${name}`);
       return rpcs.shift();
     },
@@ -223,6 +225,41 @@ test("generation requested mid-run queues exactly one follow-up run", async () =
   // The guard resets: a later call starts a fresh run.
   queries.push({ data: [], error: null }, { data: [], error: null });
   assert.equal((await recurring.generateProjectedTransactions({ today })).generated, 0);
+});
+
+test("an occurrence the user deleted is not regenerated", async () => {
+  const today = new Date("2026-11-03T00:00:00");
+  const { recurring, calls } = await loadRecurring({
+    queries: [
+      { data: [{
+        id: "tpl", description: "Rent", amount: -5000, is_income: false, account_id: "account",
+        category_id: "rent", occurrences: [addDays(today, 1), addDays(today, 2)],
+      }], error: null }, // templates
+      { data: [], error: null }, // live recurring rows (the deleted one is filtered out)
+      { data: [], error: null }, // dedup check
+      { data: { id: "created" }, error: null }, // insert
+      { error: null }, // projected_through
+    ],
+    skipped: [{ recurring_template_id: "tpl", occurrence_date: "2026-11-04" }],
+  });
+  const result = await recurring.generateProjectedTransactions({ today });
+  assert.equal(result.generated, 1);
+  assert.deepEqual(
+    calls.find((call) => call.name === "get_skipped_recurring_occurrences").args,
+    { p_from: "2026-11-03" },
+  );
+  const inserts = calls.filter((call) => call.steps?.some((step) => step.method === "insert"));
+  assert.equal(inserts.length, 1);
+  const row = [inserts[0].steps.find((step) => step.method === "insert").args[0]].flat()[0];
+  assert.equal(row.recurring_occurrence_date, "2026-11-05");
+});
+
+test("skipped-occurrence lookup tolerates a backend without the RPC", async () => {
+  const missing = { code: "PGRST202", message: "not found" };
+  const { recurring } = await loadRecurring({
+    overrides: { "./backend": { db: { rpc: async () => ({ data: null, error: missing }) }, getCurrentUser: async () => null } },
+  });
+  assert.deepEqual(await recurring.fetchSkippedOccurrenceKeys("2026-11-03"), []);
 });
 
 test("a statement-payment template creates a pending payment for the closed statement only", async () => {

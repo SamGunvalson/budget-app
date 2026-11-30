@@ -35,6 +35,7 @@ const migrationScripts = [
   'recurring_group_new_children.sql',
   'recurring_occurrence_date.sql',
   'recurring_projection_cleanup.sql',
+  'recurring_skipped_occurrences.sql',
   'report_as_of.sql',
   'split_dedup.sql',
   'split_fix_rls.sql',
@@ -123,13 +124,31 @@ test('legacy repair include resolves and database image bundles historical migra
   assert.match(dockerfile, /^COPY local\/ \/sql_scripts\/local\/$/m);
 });
 
-test('fresh base already supplies the soft-delete RPC and grants from the legacy repair', () => {
+test('fresh base supplies the latest soft-delete RPC and grants', () => {
   const rpc = /CREATE OR REPLACE FUNCTION public\.soft_delete_transaction\(txn_id uuid\)[\s\S]*?GRANT EXECUTE ON FUNCTION public\.soft_delete_transaction\(uuid\) TO authenticated;/;
   const base = readSqlFile('schema_create.sql').match(rpc)?.[0];
-  const migration = readSqlFile('migrations/transactions_soft_delete_rls.sql').match(rpc)?.[0];
+  // The legacy repair still installs the RPC; the skipped-occurrence upgrade
+  // replaces it with the current definition.
+  assert.ok(readSqlFile('migrations/transactions_soft_delete_rls.sql').match(rpc)?.[0]);
+  const migration = readSqlFile('migrations/recurring_skipped_occurrences.sql').match(rpc)?.[0];
   assert.ok(base);
-  assert.ok(migration);
   assert.equal(base, migration);
+  assert.match(base, /occurrence_skipped = \(recurring_template_id IS NOT NULL\)/);
+});
+
+test('skipped recurring occurrence upgrade matches fresh column and RPC', () => {
+  const migration = readSqlFile('migrations/recurring_skipped_occurrences.sql');
+  assert.match(migration, /^BEGIN;$/m);
+  assert.match(migration, /^NOTIFY pgrst, 'reload schema';\nCOMMIT;$/m);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS occurrence_skipped BOOLEAN NOT NULL DEFAULT FALSE;/);
+  assert.match(readSqlFile('schema_create.sql'), /\n\s+occurrence_skipped\s+BOOLEAN\s+NOT NULL DEFAULT FALSE,/);
+  const rpc = /CREATE OR REPLACE FUNCTION public\.get_skipped_recurring_occurrences\(p_from date\)[\s\S]*?GRANT EXECUTE ON FUNCTION public\.get_skipped_recurring_occurrences\(date\) TO authenticated;/;
+  const setup = readSqlFile('phase4_mutations.sql').match(rpc)?.[0];
+  assert.ok(setup);
+  assert.equal(migration.match(rpc)?.[0], setup);
+  assert.match(setup, /SECURITY DEFINER\s+SET search_path = public/);
+  assert.match(setup, /WHERE user_id = auth\.uid\(\)\s+AND deleted_at IS NOT NULL\s+AND occurrence_skipped/);
+  assert.match(setup, /REVOKE EXECUTE[\s\S]*FROM PUBLIC, anon;/);
 });
 
 test('fresh split setup and upgrade supply the same split soft-delete RPC', () => {

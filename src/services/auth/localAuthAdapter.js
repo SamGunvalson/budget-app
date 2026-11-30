@@ -1,5 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import { getServerOrigin } from '../backend';
+import { getServerOrigin, nativeBody } from '../backend';
 
 const STORAGE_KEY = 'budgetApp.auth.v1';
 const REFRESH_EARLY_MS = 60_000;
@@ -38,7 +38,7 @@ const authFetch = async (path, { method = 'GET', body, headers = {} } = {}) => {
   let response;
   if (Capacitor.isNativePlatform()) {
     const native = await CapacitorHttp.request({ url, method, headers: requestHeaders, data: options.body, responseType: 'text', connectTimeout: 10000, readTimeout: 30000 });
-    response = new Response(native.data == null ? '' : typeof native.data === 'string' ? native.data : JSON.stringify(native.data), { status: native.status, headers: native.headers || {} });
+    response = new Response(nativeBody(native), { status: native.status, headers: native.headers || {} });
   } else {
     response = await fetch(url, options);
   }

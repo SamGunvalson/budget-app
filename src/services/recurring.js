@@ -722,6 +722,28 @@ async function applyTemplateWithStatus(
 }
 
 /**
+ * Occurrences the user deleted (soft_delete_transaction marks them
+ * occurrence_skipped). Projection cleanup also soft-deletes rows, but those
+ * must regenerate, so only skipped rows block re-creation.
+ * Returns [] when the RPC is missing (backend not yet migrated).
+ *
+ * @param {string} todayStr YYYY-MM-DD lower bound
+ * @returns {Promise<string[]>} "templateId|occurrenceDate" keys
+ */
+export async function fetchSkippedOccurrenceKeys(todayStr) {
+  const { data, error } = await db.rpc("get_skipped_recurring_occurrences", {
+    p_from: todayStr,
+  });
+  if (error) {
+    if (error.code === "PGRST202") return [];
+    throw error;
+  }
+  return (Array.isArray(data) ? data : []).map(
+    (row) => `${row.recurring_template_id}|${row.occurrence_date}`,
+  );
+}
+
+/**
  * Generate projected/pending transactions for all active recurring templates
  * within a rolling window (default: 90 days from today).
  *
@@ -787,6 +809,12 @@ export async function generateProjectedTransactions({
           `${tx.recurring_template_id}|${tx.recurring_occurrence_date ?? tx.transaction_date}`,
       ),
     );
+    // Occurrences the user deleted stay deleted.
+    for (const key of await fetchSkippedOccurrenceKeys(
+      format(today, "yyyy-MM-dd"),
+    )) {
+      existingKeys.add(key);
+    }
 
     for (const template of templates) {
       // Statement payments get their amounts from the card (below).
