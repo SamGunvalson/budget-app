@@ -145,6 +145,9 @@ export default function TransactionList({
   }, [flatRows]);
 
   const estimateSize = (index) => flatRows[index].rowType === 'date' ? 32 : (isCompact ? 60 : 52);
+  // TanStack Virtual returns mutable instances React Compiler can't memoize; the
+  // compiler isn't enabled here, and if it is, it should just skip this component.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const elementVirtualizer = useVirtualizer({
     count: flatRows.length,
     getScrollElement: () => parentRef.current,
