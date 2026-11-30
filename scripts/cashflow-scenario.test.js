@@ -4,7 +4,6 @@ import {
   buildCashflowScenario,
   clampedDate,
   computeStatementPayments,
-  headroomFrom,
   itemLegs,
   itemSettlementInfo,
   resolveAccountRoles,
@@ -251,10 +250,24 @@ test("cards without a payer stay unsettled and count as card debt", () => {
 });
 
 test("headroom looks only at the chosen date and later", () => {
-  const dates = ["2026-11-17", "2026-11-18", "2026-11-19"];
-  assert.equal(headroomFrom([100, 50, 300], dates, "2026-11-17", 20), 30);
-  assert.equal(headroomFrom([100, 50, 300], dates, "2026-11-19", 20), 280);
-  assert.equal(headroomFrom([100], ["2026-11-17"], "2027-01-01", 0), null);
+  // Cash 100 → 50 → 300; the dip to 50 is on the 18th.
+  const series = makeSeries("2026-11-17", "2026-11-19", { chk: 100 }, [
+    { date: "2026-11-18", id: "chk", delta: -50 },
+    { date: "2026-11-19", id: "chk", delta: 250 },
+  ]);
+  const headroomOn = (todayStr) =>
+    buildCashflowScenario({ accounts: [checking], series, cushion: 20, todayStr }).summary.headroom;
+
+  // A low after the chosen date limits headroom.
+  assert.equal(headroomOn("2026-11-17"), 30);
+  // A low before the chosen date does not.
+  assert.equal(headroomOn("2026-11-19"), 280);
+  // No balances on or after the chosen date: no headroom figure.
+  const lastDay = makeSeries("2026-11-17", "2026-11-17", { chk: 100 });
+  assert.equal(
+    buildCashflowScenario({ accounts: [checking], series: lastDay, todayStr: "2027-01-01" }).summary.headroom,
+    null,
+  );
 });
 
 test("item settlement info says when a card charge is paid", () => {

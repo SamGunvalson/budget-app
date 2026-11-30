@@ -40,7 +40,6 @@ async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
     "../utils/ids": { newId: () => randomUUID() },
     "date-fns": { addDays, format, isAfter, startOfDay },
     "../utils/recurringCalculations": {
-      getPendingOccurrences: () => [],
       getOccurrencesInRange: (template) => template.occurrences || [],
     },
     "./partnerships": { getPartnership: () => null, getPartnerId: () => null },
@@ -62,19 +61,6 @@ async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
   return { recurring: module.namespace, calls };
 }
 
-test("standalone cleanup uses the scoped RPC and local today's cutoff", async () => {
-  const { recurring, calls } = await loadRecurring({ rpcs: [{ data: 2, error: null }] });
-  await recurring.clearProjectedTransactionsForTemplate("template");
-  assert.deepEqual(calls, [{
-    name: "soft_delete_recurring_projections",
-    args: {
-      p_template_ids: ["template"],
-      p_transaction_ids: null,
-      p_from_date: format(startOfDay(new Date()), "yyyy-MM-dd"),
-    },
-  }]);
-});
-
 test("family refresh clears inactive children, resets markers, and then regenerates", async () => {
   const { recurring, calls } = await loadRecurring({
     queries: [
@@ -89,7 +75,16 @@ test("family refresh clears inactive children, resets markers, and then regenera
   assert.deepEqual(await recurring.refreshRecurringTemplateFamily("child"), {
     cleaned: 3, generated: 0,
   });
-  assert.deepEqual(calls[2].args.p_template_ids, ["parent", "child", "inactive-child"]);
+  // Cleanup is scoped to the family and starts today (local), so today's
+  // stale projection is cleared too.
+  assert.deepEqual(calls[2], {
+    name: "soft_delete_recurring_projections",
+    args: {
+      p_template_ids: ["parent", "child", "inactive-child"],
+      p_transaction_ids: null,
+      p_from_date: format(startOfDay(new Date()), "yyyy-MM-dd"),
+    },
+  });
   assert.equal(calls[3].table, "recurring_templates");
   assert.deepEqual(calls[3].steps[0], {
     method: "update", args: [{ projected_through: null }],

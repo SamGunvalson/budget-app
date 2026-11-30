@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 /**
  * Phase 7 — Data-saver detection.
  *
@@ -10,8 +8,6 @@ import { useSyncExternalStore } from "react";
  *  2. CSS `prefers-reduced-data: reduce` — emerging media query (spec stage).
  *  3. `navigator.connection.effectiveType` — treats "slow-2g" and "2g" as
  *     "metered enough to conserve."
- *
- * The hook is tear-free across concurrent renders via `useSyncExternalStore`.
  */
 
 function getSnapshot() {
@@ -38,42 +34,7 @@ function getSnapshot() {
   return false;
 }
 
-function getServerSnapshot() {
-  return false;
-}
-
-function subscribe(callback) {
-  const conn =
-    navigator.connection ??
-    navigator.mozConnection ??
-    navigator.webkitConnection;
-
-  // NetworkInformation fires 'change' when effectiveType or saveData changes.
-  if (conn) {
-    conn.addEventListener("change", callback);
-  }
-
-  // Listen to the media query too, in case it becomes dynamically toggleable.
-  let mql;
-  if (typeof matchMedia === "function") {
-    mql = matchMedia("(prefers-reduced-data: reduce)");
-    mql.addEventListener("change", callback);
-  }
-
-  return () => {
-    if (conn) conn.removeEventListener("change", callback);
-    if (mql) mql.removeEventListener("change", callback);
-  };
-}
-
-export default function useDataSaver() {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-}
-
-/**
- * Non-hook version for use in service/utility code (sync.js, cache.js)
- * that runs outside a React render cycle.
- */
+/** Used by service code (sync.js, cache.js) outside React. */
 export function isDataSaver() {
   return getSnapshot();
 }

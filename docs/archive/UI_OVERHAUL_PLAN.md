@@ -1,8 +1,8 @@
 # UI Overhaul Plan
 
-Status: Phases 1–4 and 6 done · Phase 5 (Overview) deferred · device testing pending · 2026-11-26
-References: [`mockups/mobile-transactions.html`](../mockups/mobile-transactions.html),
-[`mockups/monthly-overview.html`](../mockups/monthly-overview.html)
+Status: Phases 1–6 done · device testing pending · 2026-11-29
+References: [`mockups/mobile-transactions.html`](../../mockups/mobile-transactions.html),
+[`mockups/monthly-overview.html`](../../mockups/monthly-overview.html)
 
 ## Goals
 

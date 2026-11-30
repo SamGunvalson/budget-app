@@ -1,6 +1,6 @@
 // Display helpers shared by the Retirement page components.
 
-export { inputClass, labelClass, errorClass, panelClass, sectionLabelClass, centsToField } from '../home/homeFormat';
+export { inputClass, panelClass, sectionLabelClass, centsToField } from '../home/homeFormat';
 
 /** 0.9675 → "97%"; values just under 100% never round up to it. */
 export function formatSuccess(rate) {

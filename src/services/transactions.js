@@ -156,18 +156,6 @@ export async function createAdjustment({
 }
 
 /**
- * Update a single-account balance adjustment.
- * Thin wrapper around updateTransaction for semantic clarity.
- *
- * @param {string} id - Transaction UUID
- * @param {{ account_id?: string, category_id?: string, amount?: number, description?: string, payee?: string, transaction_date?: string, is_income?: boolean, status?: string }} updates
- * @returns {Promise<Object>} Updated transaction
- */
-export async function updateAdjustment(id, updates) {
-  return updateTransaction(id, updates);
-}
-
-/**
  * Create a transfer between two accounts (dual-entry).
  * Generates a shared transfer_group_id linking both transactions.
  *
@@ -412,46 +400,6 @@ export async function updateTransaction(id, updates) {
 
   if (error) throw error;
   return data;
-}
-
-/**
- * Fetch all active transactions for the current user from Jan 1 of the given
- * year through the end of throughMonth (inclusive). Used for YTD calculations.
- * @param {{ year: number, throughMonth: number }} params
- * @returns {Promise<Array>}
- */
-export async function getTransactionsYTD({ year, throughMonth }) {
-  const startDate = `${year}-01-01`;
-  const endMonth = throughMonth === 12 ? 1 : throughMonth + 1;
-  const endYear = throughMonth === 12 ? year + 1 : year;
-  const endDate = `${endYear}-${String(endMonth).padStart(2, "0")}-01`;
-
-  const PAGE_SIZE = 1000;
-  let allData = [];
-  let from = 0;
-  let hasMore = true;
-
-  while (hasMore) {
-    const { data, error } = await db
-      .from("transactions")
-      .select("*, categories(id, name, color, type), accounts(id, name, type)")
-      .is("deleted_at", null)
-      .gte("transaction_date", startDate)
-      .lt("transaction_date", endDate)
-      .order("transaction_date", { ascending: false })
-      .order("id", { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-
-    if (error) throw error;
-    allData = allData.concat(data);
-    if (data.length < PAGE_SIZE) {
-      hasMore = false;
-    } else {
-      from += PAGE_SIZE;
-    }
-  }
-
-  return allData;
 }
 
 /**
@@ -777,15 +725,6 @@ export async function bulkUpdateTransactions(updates) {
   return data || [];
 }
 
-/**
- * Bulk soft-delete multiple transactions.
- * @param {string[]} ids - Array of transaction UUIDs
- * @returns {Promise<void>}
- */
-export async function bulkDeleteTransactions(ids) {
-  await Promise.all(ids.map((id) => deleteTransaction(id)));
-}
-
 // ── Status lifecycle functions ──
 
 /**
@@ -880,28 +819,6 @@ function requestedFirst(groups, keyOf) {
     out.push(item);
   }
   return out;
-}
-
-/**
- * Confirm a pending transaction → posted. If it is one leg of a transfer or
- * linked transfer, the other unposted leg(s) are confirmed with it.
- * @param {string} id - Transaction UUID
- * @returns {Promise<Object>} Updated transaction
- */
-export async function confirmTransaction(id) {
-  const [confirmed] = await confirmWithCompanions(id);
-  return confirmed;
-}
-
-/**
- * Skip (soft-delete) a projected or pending transaction. If it is one leg of
- * a transfer or linked transfer, the other unposted leg(s) are skipped too.
- * @param {string} id - Transaction UUID
- * @returns {Promise<string>} Deleted transaction ID
- */
-export async function skipTransaction(id) {
-  await skipWithCompanions(id);
-  return id;
 }
 
 /**

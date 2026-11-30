@@ -1,5 +1,4 @@
 import {
-  getUserPreferenceOffline,
   setUserPreferenceOffline,
   getCategoriesOffline,
 } from "./offlineAware";
@@ -44,11 +43,6 @@ export function normalizeQuickTransactionTemplates(value) {
       sort_order: Number.isFinite(row.sort_order) ? row.sort_order : idx,
     }))
     .sort((a, b) => a.sort_order - b.sort_order);
-}
-
-export async function getQuickTransactionTemplates() {
-  const raw = await getUserPreferenceOffline(QUICK_TRANSACTION_TEMPLATES_KEY);
-  return normalizeQuickTransactionTemplates(raw);
 }
 
 export async function saveQuickTransactionTemplates(templates) {

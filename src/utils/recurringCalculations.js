@@ -273,37 +273,6 @@ export function getOccurrencesInRange(
 }
 
 /**
- * Determine all occurrences that should have been applied but haven't been yet.
- * Compares last_applied (or start_date - 1 day) to today.
- *
- * @param {Object} template
- * @param {Date|string} [today] defaults to current date
- * @returns {Date[]} dates that need to be applied
- */
-export function getPendingOccurrences(template, today) {
-  const todayDate = today ? toLocalDate(today) : startOfDay(new Date());
-
-  // Starting point: day before last_applied, or day before start_date
-  const lastApplied = template.last_applied
-    ? toLocalDate(template.last_applied)
-    : addDays(toLocalDate(template.start_date), -1);
-
-  const pending = [];
-  let cursor = lastApplied;
-
-  // Safety: max 60 iterations (5 years of monthly)
-  for (let i = 0; i < 60; i++) {
-    const next = getNextOccurrence(template, cursor);
-    if (!next) break;
-    if (isAfter(next, todayDate)) break;
-    pending.push(next);
-    cursor = next;
-  }
-
-  return pending;
-}
-
-/**
  * Format a frequency + day into a human-readable schedule string.
  * e.g. "Monthly on the 1st", "Weekly on Monday"
  */
@@ -374,20 +343,3 @@ export function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-/**
- * Calculate the net deposit for a recurring group.
- * Net = gross amount − sum of absolute child amounts.
- * Used for paycheck breakdowns where the net deposit is auto-calculated.
- *
- * @param {number} grossAmount - Parent gross amount in cents (positive)
- * @param {Array<{ amount: number }>} children - Child line items (amounts in cents, may be signed)
- * @returns {number} net deposit in cents (0 if children exceed gross)
- */
-export function calculateNetDeposit(grossAmount, children) {
-  const totalDeductions = children.reduce(
-    (sum, c) => sum + Math.abs(c.amount),
-    0,
-  );
-  const net = Math.abs(grossAmount) - totalDeductions;
-  return Math.max(0, net);
-}

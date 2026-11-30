@@ -85,22 +85,6 @@ export async function getAccounts() {
 }
 
 /**
- * Fetch a single account by ID.
- * @param {string} id
- * @returns {Promise<Object>}
- */
-export async function getAccount(id) {
-  const { data, error } = await db
-    .from("accounts")
-    .select("*")
-    .eq("id", id)
-    .single();
-
-  if (error) throw error;
-  return data;
-}
-
-/**
  * Create a new account.
  * @param {{ name: string, type: string, starting_balance: number, statement_close_day?: number|null, payment_due_day?: number|null, payment_account_id?: string|null }} account
  * @returns {Promise<Object>} Created account
@@ -281,34 +265,6 @@ export async function getMaxProjectedDate() {
   return dates.length
     ? dates.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).pop()
     : null;
-}
-
-/**
- * Calculate net worth = sum(asset balances) − sum(liability balances).
- * Liabilities are stored as positive "amount owed", so we subtract them.
- *
- * @returns {Promise<{ netWorth: number, totalAssets: number, totalLiabilities: number, accounts: Array }>}
- */
-export async function getNetWorth() {
-  const balances = await getAccountBalances();
-
-  let totalAssets = 0;
-  let totalLiabilities = 0;
-
-  for (const acct of balances) {
-    if (acct.is_asset) {
-      totalAssets += acct.balance;
-    } else {
-      totalLiabilities += acct.balance;
-    }
-  }
-
-  return {
-    netWorth: totalAssets - totalLiabilities,
-    totalAssets,
-    totalLiabilities,
-    accounts: balances,
-  };
 }
 
 /**

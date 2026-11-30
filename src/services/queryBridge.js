@@ -99,14 +99,3 @@ export function initQueryBridge() {
   });
 }
 
-/**
- * Manually invalidate every query for a table. Use this from imperative
- * mutation paths that don't want to wait for a `notifyTable` round-trip,
- * e.g. inside an optimistic update or after a bulk operation.
- */
-export function invalidateTable(tableName) {
-  queryClient.invalidateQueries({
-    queryKey: [tableName],
-    refetchType: "active",
-  });
-}

@@ -402,15 +402,6 @@ export function lowestPoint(values, dates, fromDate) {
 }
 
 /**
- * How much could leave cash on `fromDate` without the cash total dropping
- * below `cushion` on that day or any later day in the window.
- */
-export function headroomFrom(values, dates, fromDate, cushion = 0) {
-  const low = lowestPoint(values, dates, fromDate);
-  return low ? low.amount - cushion : null;
-}
-
-/**
  * Build baseline (no hypothetical items) and scenario projections.
  *
  * @param {Object} opts

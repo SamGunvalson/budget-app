@@ -1,4 +1,4 @@
-import { db, getCurrentUser } from "./backend";
+import { db } from "./backend";
 import { getTodayString } from "../utils/helpers";
 
 /**
@@ -250,23 +250,6 @@ export async function updateSplitExpense({
 
   if (error) throw error;
   return data;
-}
-
-/**
- * Compute the net balance for a partnership from the current user's perspective.
- * Positive = partner owes you. Negative = you owe partner.
- *
- * Formula:
- *   Non-settlements: +partner_share when I paid, -partner_share when partner paid
- *   Settlements:     -total_amount when I paid partner, +total_amount when partner paid me
- *
- * @param {string} partnershipId
- * @returns {Promise<number>} Net balance in cents
- */
-export async function getBalance(partnershipId) {
-  const user = await getCurrentUser();
-  const expenses = await getSplitExpenses(partnershipId);
-  return computeBalance(expenses, user.id);
 }
 
 /**

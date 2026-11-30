@@ -4,7 +4,7 @@ import {
   earliestRetirement,
   fiNumber,
   horizonYears,
-  incomeAt,
+  incomeParts,
   projectToFI,
   runCycle,
   runHistorical,
@@ -78,9 +78,13 @@ test('income streams start at their age and non-COLA streams lose value', () => 
     { person: 0, startAge: 62, annual: 10_000_00, inflationAdjusted: true },
     { person: 1, startAge: 60, annual: 5_000_00, inflationAdjusted: false },
   ] };
-  assert.equal(incomeAt(inputs, 0), 0);
-  assert.equal(incomeAt(inputs, 2), 15_000_00);
-  assert.equal(incomeAt(inputs, 2, 1.25), 14_000_00);
+  const incomeAt = (t, priceIndex) => {
+    const p = incomeParts(inputs, t, priceIndex);
+    return p.ss + p.ordinary + p.free;
+  };
+  assert.equal(incomeAt(0), 0);
+  assert.equal(incomeAt(2), 15_000_00);
+  assert.equal(incomeAt(2, 1.25), 14_000_00);
   // Income covering all spending never touches the portfolio.
   const covered = runCycle({ ...base, spending: 10_000_00, people: [{ age: 70, endAge: 75 }], portfolio: 0,
     incomes: [{ person: 0, startAge: 67, annual: 12_000_00, inflationAdjusted: true }] }, flat(5));
