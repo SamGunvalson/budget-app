@@ -12,7 +12,7 @@ import {
   toDateString,
 } from '../src/utils/helpers.js';
 import { getConnectionErrorMessage } from '../src/utils/connectionErrors.js';
-import { getOccurrencesInRange } from '../src/utils/recurringCalculations.js';
+import { getOccurrencesInRange, templateForOccurrence } from '../src/utils/recurringCalculations.js';
 
 test('shared category order and labels preserve all five UI groups', () => {
   assert.deepEqual(CATEGORY_TYPE_ORDER, ['income', 'needs', 'wants', 'savings', 'transfer']);
@@ -154,4 +154,18 @@ test('occurrence range is not truncated for daily templates but stays bounded', 
   assert.deepEqual(getOccurrencesInRange(daily, '2026-05-30', '2026-03-01'), []);
   const monthly = { frequency: 'monthly', day_of_month: 15, start_date: '2026-01-01' };
   assert.equal(getOccurrencesInRange(monthly, '2026-03-01', '2026-05-30').length, 3);
+});
+
+test('recurring previews drop occurrences and group children the user skipped', () => {
+  const rent = { id: 'rent' };
+  const group = { id: 'pay', is_group_parent: true, children: [{ id: 'net' }, { id: '401k' }] };
+  const skipped = new Set(['rent|2026-12-01', '401k|2026-12-01', 'net|2026-12-15', '401k|2026-12-15']);
+  assert.equal(templateForOccurrence(rent, '2026-12-01', skipped), null);
+  assert.equal(templateForOccurrence(rent, '2027-01-01', skipped), rent);
+  assert.deepEqual(templateForOccurrence(group, '2026-12-01', skipped).children, [{ id: 'net' }]);
+  assert.equal(templateForOccurrence(group, '2026-12-15', skipped), null);
+  assert.equal(templateForOccurrence(group, '2026-12-29', skipped), group);
+  // A skip keyed to the parent id never matches: groups generate per child.
+  assert.equal(templateForOccurrence(group, '2026-12-29', new Set(['pay|2026-12-29'])), group);
+  assert.equal(templateForOccurrence(rent, '2026-12-01', undefined), rent);
 });

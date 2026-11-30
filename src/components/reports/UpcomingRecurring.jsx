@@ -1,8 +1,8 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { addMonths, startOfDay, format } from 'date-fns';
-import { getRecurringTemplates, deleteRecurringTemplate, recordManualPayment } from '../../services/recurring';
+import { getRecurringTemplates, deleteRecurringTemplate, recordManualPayment, fetchSkippedOccurrenceKeys } from '../../services/recurring';
 import RecurringCalendarView from './RecurringCalendarView';
-import { getOccurrencesInRange, formatSchedule, getNextOccurrence } from '../../utils/recurringCalculations';
+import { getOccurrencesInRange, formatSchedule, getNextOccurrence, templateForOccurrence } from '../../utils/recurringCalculations';
 import { formatCurrency, formatDate, toDollars, resolveAmountOverride, maskAccountName } from '../../utils/helpers';
 import { computeTemplateGroupNet } from '../../utils/transactionGrouping';
 import { CATEGORY_FALLBACK_COLOR } from '../../constants/chartColors';
@@ -21,6 +21,8 @@ import { CATEGORY_FALLBACK_COLOR } from '../../constants/chartColors';
  */
 export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMutated }) {
   const [templates, setTemplates] = useState([]);
+  // Occurrences the user deleted; the ledger won't regenerate them.
+  const [skippedKeys, setSkippedKeys] = useState(() => new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
@@ -60,8 +62,14 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
       setIsLoading(true);
       setError('');
       try {
-        const data = await getRecurringTemplates();
-        if (!cancelled) setTemplates(data);
+        const [data, skipped] = await Promise.all([
+          getRecurringTemplates(),
+          fetchSkippedOccurrenceKeys(format(startOfDay(new Date()), 'yyyy-MM-dd')),
+        ]);
+        if (!cancelled) {
+          setTemplates(data);
+          setSkippedKeys(new Set(skipped));
+        }
       } catch (err) {
         if (!cancelled) setError(err.message || 'Failed to load recurring templates');
       } finally {
@@ -90,9 +98,12 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
     for (const t of templates) {
       const dates = getOccurrencesInRange(t, today, rangeEnd);
       for (const d of dates) {
+        const dateStr = format(d, 'yyyy-MM-dd');
+        const occurrence = templateForOccurrence(t, dateStr, skippedKeys);
+        if (!occurrence) continue;
         if (t.is_group_parent) {
           // Group: show as a single entry with children info
-          const children = t.children || [];
+          const children = occurrence.children || [];
           // Compute net from children: income minus expenses; outflow transfers
           // are subtracted so the preview shows the leftover in the base account.
           const netAmount = children.length > 0
@@ -107,7 +118,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
             is_group: true,
             childCount: children.length,
             date: d,
-            dateStr: format(d, 'yyyy-MM-dd'),
+            dateStr,
             category: t.categories?.name || 'Uncategorized',
             categoryColor: t.categories?.color || CATEGORY_FALLBACK_COLOR,
             // Raw name — masked at render so it tracks the safe-mode flag.
@@ -123,7 +134,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
             is_transfer: t.is_transfer,
             pays_statement: !!t.pays_statement_balance,
             date: d,
-            dateStr: format(d, 'yyyy-MM-dd'),
+            dateStr,
             category: t.categories?.name || 'Uncategorized',
             categoryColor: t.categories?.color || CATEGORY_FALLBACK_COLOR,
             // Raw names — masked at render so they track the safe-mode flag.
@@ -136,7 +147,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
 
     items.sort((a, b) => a.date - b.date);
     return items;
-  }, [templates]);
+  }, [templates, skippedKeys]);
 
   // Open record-payment form for a template
   const handleStartRecord = (template) => {
@@ -310,6 +321,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
             templates={templates}
             onEdit={onEdit}
             onEditGroup={onEditGroup}
+            skippedKeys={skippedKeys}
           />
         </div>
       )}

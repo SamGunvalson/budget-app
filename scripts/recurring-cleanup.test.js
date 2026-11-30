@@ -9,7 +9,7 @@ import * as statementPayments from "../src/utils/statementPayments.js";
 
 const source = readFileSync(new URL("../src/services/recurring.js", import.meta.url), "utf8");
 
-async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
+async function loadRecurring({ queries = [], rpcs = [], skipped = [], overrides = {} } = {}) {
   const calls = [];
   const api = {
     from(table) {
@@ -31,6 +31,8 @@ async function loadRecurring({ queries = [], rpcs = [], overrides = {} } = {}) {
     },
     async rpc(name, args) {
       calls.push({ name, args });
+      // Every generation pass reads user-skipped occurrences.
+      if (name === "get_skipped_recurring_occurrences") return { data: skipped, error: null };
       assert.ok(rpcs.length, `Unexpected RPC ${name}`);
       return rpcs.shift();
     },
@@ -225,12 +227,48 @@ test("generation requested mid-run queues exactly one follow-up run", async () =
   assert.equal((await recurring.generateProjectedTransactions({ today })).generated, 0);
 });
 
-test("a statement-payment template creates a pending payment for the closed statement only", async () => {
+test("an occurrence the user deleted is not regenerated", async () => {
+  const today = new Date("2026-11-03T00:00:00");
+  const { recurring, calls } = await loadRecurring({
+    queries: [
+      { data: [{
+        id: "tpl", description: "Rent", amount: -5000, is_income: false, account_id: "account",
+        category_id: "rent", occurrences: [addDays(today, 1), addDays(today, 2)],
+      }], error: null }, // templates
+      { data: [], error: null }, // live recurring rows (the deleted one is filtered out)
+      { data: [], error: null }, // dedup check
+      { data: { id: "created" }, error: null }, // insert
+      { error: null }, // projected_through
+    ],
+    skipped: [{ recurring_template_id: "tpl", occurrence_date: "2026-11-04" }],
+  });
+  const result = await recurring.generateProjectedTransactions({ today });
+  assert.equal(result.generated, 1);
+  assert.deepEqual(
+    calls.find((call) => call.name === "get_skipped_recurring_occurrences").args,
+    { p_from: "2026-11-03" },
+  );
+  const inserts = calls.filter((call) => call.steps?.some((step) => step.method === "insert"));
+  assert.equal(inserts.length, 1);
+  const row = [inserts[0].steps.find((step) => step.method === "insert").args[0]].flat()[0];
+  assert.equal(row.recurring_occurrence_date, "2026-11-05");
+});
+
+test("skipped-occurrence lookup tolerates a backend without the RPC", async () => {
+  const missing = { code: "PGRST202", message: "not found" };
+  const { recurring } = await loadRecurring({
+    overrides: { "./backend": { db: { rpc: async () => ({ data: null, error: missing }) }, getCurrentUser: async () => null } },
+  });
+  assert.deepEqual(await recurring.fetchSkippedOccurrenceKeys("2026-11-03"), []);
+});
+
+// A $800 Visa balance from Nov 3 (nothing in the open cycle), paid by a
+// statement-payment template; the Dec 5 due date is the only payment owed.
+function statementFixture() {
   const today = new Date("2026-11-17T00:00:00");
   const card = {
     id: "visa", type: "credit_card", statement_close_day: 10, payment_due_day: 5, closed_at: null, is_active: true,
   };
-  // Owes $800 from Nov 3; nothing in the open cycle.
   const series = [];
   for (let d = new Date("2026-09-01T00:00:00"); d <= addDays(today, 90); d = addDays(d, 1)) {
     const date = format(d, "yyyy-MM-dd");
@@ -240,6 +278,31 @@ test("a statement-payment template creates a pending payment for the closed stat
     id: "tpl", description: "Visa payment", account_id: "chk", to_account_id: "visa", to_accounts: card,
     category_id: "cat", amount: -100, is_transfer: true, pays_statement_balance: true, occurrences: [],
   };
+  return { today, series, template };
+}
+
+test("a deleted statement payment is not recreated while the statement stays unpaid", async () => {
+  const { today, series, template } = statementFixture();
+  const { recurring, calls } = await loadRecurring({
+    queries: [
+      { data: [template], error: null }, // templates
+      { data: [], error: null }, // existing recurring rows (the deleted legs are filtered out)
+      { data: [], error: null }, // card payments
+      { data: [], error: null }, // template rows
+      // What recreating the payment would consume, so the bug can't hide
+      // behind a mock error swallowed by syncStatementPayments.
+      { data: [], error: null }, // dedup check
+      { data: [{ id: "out" }, { id: "in" }], error: null }, // insert
+    ],
+    skipped: [{ recurring_template_id: "tpl", occurrence_date: "2026-12-05" }],
+    overrides: { "./accounts": { getAccountBalanceHistory: async () => series } },
+  });
+  assert.equal((await recurring.generateProjectedTransactions({ today })).generated, 0);
+  assert.ok(!calls.some((c) => c.steps?.some((step) => step.method === "insert")));
+});
+
+test("a statement-payment template creates a pending payment for the closed statement only", async () => {
+  const { today, series, template } = statementFixture();
   let balanceArgs;
   const { recurring, calls } = await loadRecurring({
     queries: [

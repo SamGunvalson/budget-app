@@ -722,6 +722,28 @@ async function applyTemplateWithStatus(
 }
 
 /**
+ * Occurrences the user deleted (soft_delete_transaction marks them
+ * occurrence_skipped). Projection cleanup also soft-deletes rows, but those
+ * must regenerate, so only skipped rows block re-creation.
+ * Returns [] when the RPC is missing (backend not yet migrated).
+ *
+ * @param {string} todayStr YYYY-MM-DD lower bound
+ * @returns {Promise<string[]>} "templateId|occurrenceDate" keys
+ */
+export async function fetchSkippedOccurrenceKeys(todayStr) {
+  const { data, error } = await db.rpc("get_skipped_recurring_occurrences", {
+    p_from: todayStr,
+  });
+  if (error) {
+    if (error.code === "PGRST202") return [];
+    throw error;
+  }
+  return (Array.isArray(data) ? data : []).map(
+    (row) => `${row.recurring_template_id}|${row.occurrence_date}`,
+  );
+}
+
+/**
  * Generate projected/pending transactions for all active recurring templates
  * within a rolling window (default: 90 days from today).
  *
@@ -787,6 +809,11 @@ export async function generateProjectedTransactions({
           `${tx.recurring_template_id}|${tx.recurring_occurrence_date ?? tx.transaction_date}`,
       ),
     );
+    // Occurrences the user deleted stay deleted.
+    const skippedKeys = new Set(
+      await fetchSkippedOccurrenceKeys(format(today, "yyyy-MM-dd")),
+    );
+    for (const key of skippedKeys) existingKeys.add(key);
 
     for (const template of templates) {
       // Statement payments get their amounts from the card (below).
@@ -866,7 +893,7 @@ export async function generateProjectedTransactions({
     }
 
     createdTransactions.push(
-      ...(await syncStatementPayments({ templates, user, today, windowEnd })),
+      ...(await syncStatementPayments({ templates, user, today, windowEnd, skippedKeys })),
     );
 
     return {
@@ -895,7 +922,7 @@ export async function generateProjectedTransactions({
  *
  * @returns {Promise<Array<Object>>} created transactions
  */
-async function syncStatementPayments({ templates, user, today, windowEnd }) {
+async function syncStatementPayments({ templates, user, today, windowEnd, skippedKeys = new Set() }) {
   const todayStr = format(today, "yyyy-MM-dd");
   const windowEndStr = format(windowEnd, "yyyy-MM-dd");
   // Far enough back to see the close of any statement still awaiting payment.
@@ -915,7 +942,7 @@ async function syncStatementPayments({ templates, user, today, windowEnd }) {
     try {
       created.push(
         ...(await syncTemplateStatementPayments({
-          template, card, user, todayStr, fromStr, windowEndStr,
+          template, card, user, todayStr, fromStr, windowEndStr, skippedKeys,
         })),
       );
     } catch (err) {
@@ -925,7 +952,7 @@ async function syncStatementPayments({ templates, user, today, windowEnd }) {
   return created;
 }
 
-async function syncTemplateStatementPayments({ template, card, user, todayStr, fromStr, windowEndStr }) {
+async function syncTemplateStatementPayments({ template, card, user, todayStr, fromStr, windowEndStr, skippedKeys }) {
   const [series, cardPaymentsRes, templateRowsRes] = await Promise.all([
     getAccountBalanceHistory({ accountIds: [card.id], startDate: fromStr, endDate: windowEndStr }),
     db
@@ -986,6 +1013,8 @@ async function syncTemplateStatementPayments({ template, card, user, todayStr, f
 
   const created = [];
   for (const c of creates) {
+    // A deleted payment leaves its statement unpaid; don't recreate it.
+    if (skippedKeys.has(`${template.id}|${c.date}`)) continue;
     const txs = await applyTemplateWithStatus(
       user,
       { ...template, amount: c.amount, to_amount: null },

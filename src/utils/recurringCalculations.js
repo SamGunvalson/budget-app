@@ -343,3 +343,25 @@ export function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
+
+/**
+ * The template as it applies on one occurrence date once the user's deleted
+ * (skipped) occurrences are removed. Groups generate one row per child, so a
+ * group keeps only its unskipped children. Returns null when nothing remains.
+ *
+ * @param {Object} template - recurring template (groups carry `children`)
+ * @param {string} dateStr - YYYY-MM-DD occurrence date
+ * @param {Set<string>} [skippedKeys] - "templateId|YYYY-MM-DD" keys
+ * @returns {Object|null}
+ */
+export function templateForOccurrence(template, dateStr, skippedKeys) {
+  if (!skippedKeys?.size) return template;
+  if (!template.is_group_parent) {
+    return skippedKeys.has(`${template.id}|${dateStr}`) ? null : template;
+  }
+  const children = template.children || [];
+  if (children.length === 0) return template;
+  const remaining = children.filter((c) => !skippedKeys.has(`${c.id}|${dateStr}`));
+  if (remaining.length === 0) return null;
+  return remaining.length === children.length ? template : { ...template, children: remaining };
+}

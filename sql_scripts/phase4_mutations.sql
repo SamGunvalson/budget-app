@@ -557,4 +557,33 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.get_deleted_transaction_ids(timestamptz) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_deleted_transaction_ids(timestamptz) TO authenticated;
 
+-- get_skipped_recurring_occurrences(p_from date)
+-- SELECT RLS hides deleted rows, so the generator reads the caller's own
+-- user-deleted occurrences on or after p_from through this definer RPC, as a
+-- JSON array of distinct {recurring_template_id, occurrence_date}.
+CREATE OR REPLACE FUNCTION public.get_skipped_recurring_occurrences(p_from date)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+      'recurring_template_id', s.recurring_template_id,
+      'occurrence_date', s.occurrence_date
+    ) ORDER BY s.recurring_template_id, s.occurrence_date), '[]'::jsonb)
+  FROM (
+    SELECT DISTINCT recurring_template_id,
+      COALESCE(recurring_occurrence_date, transaction_date) AS occurrence_date
+    FROM public.transactions
+    WHERE user_id = auth.uid()
+      AND deleted_at IS NOT NULL
+      AND occurrence_skipped
+      AND recurring_template_id IS NOT NULL
+      AND COALESCE(recurring_occurrence_date, transaction_date) >= p_from
+  ) AS s;
+$$;
+REVOKE EXECUTE ON FUNCTION public.get_skipped_recurring_occurrences(date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_skipped_recurring_occurrences(date) TO authenticated;
+
 NOTIFY pgrst, 'reload schema';

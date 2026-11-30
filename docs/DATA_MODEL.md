@@ -226,6 +226,7 @@ expenses; liabilities add charges and subtract payments.
 | `recurring_template_id` | UUID | Nullable; FK to recurring templates, set NULL on delete |
 | `recurring_occurrence_date` | DATE | Nullable; original schedule date, unchanged by date edits |
 | `amount_locked` | BOOLEAN | Required; default false; true once the user edits a generated statement payment's amount |
+| `occurrence_skipped` | BOOLEAN | Required; default false; set by `soft_delete_transaction` when a recurring occurrence is deleted, so it is not regenerated. Projection cleanup leaves it false |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Default `now()` |
 | `deleted_at` | TIMESTAMPTZ | Nullable soft-delete timestamp |
 
@@ -240,9 +241,10 @@ Authenticated transaction SELECT/UPDATE `USING` requires ownership and
 `deleted_at IS NULL`; UPDATE `WITH CHECK` checks ownership without the live-row
 condition. INSERT checks ownership; DELETE preserves owner-only hard deletes.
 The shared `soft_delete_transaction(txn_id UUID)` returns void and updates only
-owned live rows under SECURITY DEFINER with fixed search path. Execution is
-revoked from PUBLIC/anon and granted to authenticated. Repeat/missing-ID calls
-do not change rows. Never restore the legacy permissive FOR ALL policy.
+owned live rows under SECURITY DEFINER with fixed search path. It also sets
+`occurrence_skipped = (recurring_template_id IS NOT NULL)`, marking user-deleted
+recurring occurrences. Execution is revoked from PUBLIC/anon and granted to
+authenticated. Repeat/missing-ID calls do not change rows. Never restore the legacy permissive FOR ALL policy.
 
 `get_deleted_transaction_ids(p_since TIMESTAMPTZ)` returns a JSONB array of the
 ids (no other columns) of the caller's soft-deleted transactions with
@@ -251,6 +253,16 @@ ids (no other columns) of the caller's soft-deleted transactions with
 deleted rows; ownership (`user_id = auth.uid()`) is explicit. Execution is
 revoked from PUBLIC/anon and granted to authenticated. Incremental sync uses it
 to prune transactions deleted on other devices.
+
+`get_skipped_recurring_occurrences(p_from DATE)` returns a JSONB array of
+distinct `{recurring_template_id, occurrence_date}` objects for the caller's
+soft-deleted rows with `occurrence_skipped`, where `occurrence_date` is
+`COALESCE(recurring_occurrence_date, transaction_date)` and is on or after
+`p_from`. It is STABLE SECURITY DEFINER with fixed search path and explicit
+ownership (`user_id = auth.uid()`); execution is revoked from PUBLIC/anon and
+granted to authenticated. Projection generation adds these keys to its dedup set
+so user-deleted occurrences are not recreated; a missing RPC (PGRST202) is
+treated as no skipped occurrences.
 
 `soft_delete_recurring_projections(p_template_ids UUID[], p_transaction_ids UUID[],
 p_from_date DATE)` returns the integer count of soft-deleted rows. It requires
@@ -517,7 +529,7 @@ and repairs.
 | [add_updated_at.sql](../sql_scripts/add_updated_at.sql) | Sync columns/triggers; required on fresh installs and unapplied existing databases |
 | [category_archiving.sql](../sql_scripts/category_archiving.sql) | Archive column/RPC/guards; after core base and updated-at migration |
 | [phase3_aggregations.sql](../sql_scripts/phase3_aggregations.sql) | Aggregation RPCs/helper/indexes; after required columns exist |
-| [phase4_mutations.sql](../sql_scripts/phase4_mutations.sql) | Batched writes, atomic transfer-leg updates, transaction deletion feed, and closed-account guard; follows aggregation installation |
+| [phase4_mutations.sql](../sql_scripts/phase4_mutations.sql) | Batched writes, atomic transfer-leg updates, transaction deletion feed, skipped recurring occurrence feed, and closed-account guard; follows aggregation installation |
 | [rls_complete.sql](../sql_scripts/rls_complete.sql) | Drops/recreates complete policies; requires partnership/split tables too |
 | [migrations/recurring_occurrence_date.sql](../sql_scripts/migrations/recurring_occurrence_date.sql) | Existing-row backfill and dedup-index replacement; column and both indexes now in core base |
 | [migrations/transactions_soft_delete_rls.sql](../sql_scripts/migrations/transactions_soft_delete_rls.sql) | Repairs legacy transaction RLS and installs soft-delete RPC; effects in current core base |
@@ -532,6 +544,7 @@ and repairs.
 | [migrations/split_dedup.sql](../sql_scripts/migrations/split_dedup.sql) | Soft-deletes duplicates and adds live transaction uniqueness; index in split base |
 | [migrations/split_fix_rls.sql](../sql_scripts/migrations/split_fix_rls.sql) | Repairs split soft-delete policies; folded into split base and complete RLS |
 | [migrations/sync_integrity.sql](../sql_scripts/migrations/sync_integrity.sql) | Server-stamped `updated_at` triggers on all synced tables, the incremental-pull index, `update_transfer_legs`, and `get_deleted_transaction_ids`; included in current updated-at and phase-4 scripts |
+| [migrations/recurring_skipped_occurrences.sql](../sql_scripts/migrations/recurring_skipped_occurrences.sql) | Adds transaction `occurrence_skipped`, marks it in `soft_delete_transaction`, and installs `get_skipped_recurring_occurrences`; folded into core base and phase-4 mutations. No backfill |
 | [migrations/partnership_hardening_rls.sql](../sql_scripts/migrations/partnership_hardening_rls.sql) | Pending-only partnership inserts, `partnerships_guard` trigger, one-active-partnership indexes, split payer/transaction checks; folded into split base and complete RLS |
 
 The [local SQL README](../sql_scripts/local/README.md) documents local roles,
@@ -548,6 +561,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.12
+**Document version**: 3.13
 
-**Last updated**: 2026-11-29
+**Last updated**: 2026-11-30

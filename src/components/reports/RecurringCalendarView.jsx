@@ -12,7 +12,7 @@ import {
   isToday,
   startOfDay,
 } from 'date-fns';
-import { getOccurrencesInRange } from '../../utils/recurringCalculations';
+import { getOccurrencesInRange, templateForOccurrence } from '../../utils/recurringCalculations';
 import { formatCurrency } from '../../utils/helpers';
 import { CATEGORY_FALLBACK_COLOR } from '../../constants/chartColors';
 import { computeTemplateGroupNet } from '../../utils/transactionGrouping';
@@ -26,8 +26,9 @@ const CHIP_LIMIT = 3;
  *  - templates: array of recurring_template rows (with categories, accounts joined)
  *  - onEdit(template): open standalone template edit modal
  *  - onEditGroup(template): open group template edit modal
+ *  - skippedKeys: Set of "templateId|YYYY-MM-DD" occurrences the user deleted
  */
-export default function RecurringCalendarView({ templates, onEdit, onEditGroup }) {
+export default function RecurringCalendarView({ templates, onEdit, onEditGroup, skippedKeys }) {
   const today = startOfDay(new Date());
   const [calendarMonth, setCalendarMonth] = useState(startOfMonth(today));
   const [expandedDays, setExpandedDays] = useState(new Set());
@@ -57,9 +58,11 @@ export default function RecurringCalendarView({ templates, onEdit, onEditGroup }
       const dates = getOccurrencesInRange(t, monthStart, monthEnd);
       for (const d of dates) {
         const key = format(d, 'yyyy-MM-dd');
+        const occurrence = templateForOccurrence(t, key, skippedKeys);
+        if (!occurrence) continue;
         if (!map.has(key)) map.set(key, []);
         // For groups, compute net from children so stale stored amounts don't mislead
-        const children = t.children || [];
+        const children = occurrence.children || [];
         const occurrenceAmount = t.is_group_parent && children.length > 0
           ? computeTemplateGroupNet(children)
           : t.amount;
@@ -77,7 +80,7 @@ export default function RecurringCalendarView({ templates, onEdit, onEditGroup }
     }
     return map;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templates, calendarMonth]);
+  }, [templates, calendarMonth, skippedKeys]);
 
   const handleChipClick = (e, item) => {
     e.stopPropagation();
