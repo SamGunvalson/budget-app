@@ -1286,11 +1286,25 @@ export async function getAccountsOffline() {
 async function readAccountsFromCache() {
   let rows = await db.accounts.toArray();
   rows = rows.filter((r) => r.is_active !== false);
-  rows.sort(
-    (a, b) =>
-      (a.type || "").localeCompare(b.type || "") ||
-      (a.name || "").localeCompare(b.name || ""),
+  return rows.sort(compareAccounts);
+}
+
+/**
+ * Stable display order for accounts: type, then name (case-insensitive),
+ * then id. Every balance/account read sorts with this so the list doesn't
+ * reshuffle depending on whether it came from the server or the cache.
+ */
+function compareAccounts(a, b) {
+  return (
+    (a.type || "").localeCompare(b.type || "") ||
+    (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }) ||
+    String(a.id ?? "").localeCompare(String(b.id ?? ""))
   );
+}
+
+// Sorts in place so a server-result marker (fromServer) stays on the array.
+function sortAccounts(rows) {
+  if (Array.isArray(rows)) rows.sort(compareAccounts);
   return rows;
 }
 
@@ -1329,18 +1343,18 @@ export async function getAccountBalancesOffline({ projectedToDate } = {}) {
     readCache: async () => {
       // Prefer the authoritative RPC result written by a prior online fetch.
       const rpc = await readRpcCache(cacheKey);
-      if (rpc) return rpc;
+      if (rpc) return sortAccounts(rpc);
       // Cold rpc_cache — fall back to local computation so the UI isn't blank
       // while the first online fetch is in flight.
-      return computeAccountBalancesFromCache({ projectedToDate });
+      return sortAccounts(await computeAccountBalancesFromCache({ projectedToDate }));
     },
     fetchFresh: async () => {
       const result = await tryOnline(() =>
         _getAccountBalances({ projectedToDate }),
       );
-      if (!result.offline) return fromServer(result.data);
+      if (!result.offline) return fromServer(sortAccounts(result.data));
       // Genuinely offline — compute from whatever transactions are in Dexie.
-      return computeAccountBalancesFromCache({ projectedToDate });
+      return sortAccounts(await computeAccountBalancesFromCache({ projectedToDate }));
     },
     writeCache: async (rows) => {
       // A local fold (backend unreachable) is not the server's answer.
