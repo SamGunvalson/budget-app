@@ -53,6 +53,7 @@
     "vite-plugin-pwa": "^1.2.0"
   },
   "overrides": {
-    "serialize-javascript": "7.1.4"
+    "serialize-javascript": "7.1.4",
+    "tar": "^8.0.4"
   }
 }
