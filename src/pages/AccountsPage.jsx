@@ -33,12 +33,14 @@ import {
   useNetWorthHistory,
   useMaxProjectedDate,
   useUserPreference,
+  useRecurringTemplates,
 } from '../hooks/queries';
 import useCashflowScenario, { toEngineItems } from '../hooks/useCashflowScenario';
 import { getFavoriteAccountIds, setFavoriteAccountIds } from '../services/accounts';
 import { generateProjectedTransactions, PROJECTION_WINDOW_DAYS } from '../services/recurring';
 import { itemLegs, itemSettlementInfo, settlementPayer } from '../utils/cashflowScenario';
 import { toDateString, maskAccountName } from '../utils/helpers';
+import { buildTemplateLookup } from '../utils/transactionGrouping';
 import { isQueryUnavailable } from '../utils/queryState';
 import { HOME_TRACKING_KEY, normalizeHomeTracking } from '../utils/homeTracking';
 import DataUnavailable from '../components/common/DataUnavailable';
@@ -139,6 +141,13 @@ export default function AccountsPage() {
   const scenarioResult = cashflow.result;
   const openAccounts = useMemo(() => accounts.filter((a) => !a.closed_at), [accounts]);
   const accountById = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])), [accounts]);
+  // Recurring groups let the upcoming list collapse a group's children like the
+  // Transactions page does. Optional: without it, rows still group by payee.
+  const recurringQuery = useRecurringTemplates({ enabled: activeSection === 'cashflow' });
+  const templateLookup = useMemo(
+    () => buildTemplateLookup(recurringQuery.data ?? []),
+    [recurringQuery.data],
+  );
   const hasEnabledItems = playgroundItems.some((i) => i.enabled !== false && parseFloat(i.amount) > 0);
 
   const unsetCards = useMemo(
@@ -649,6 +658,7 @@ export default function AccountsPage() {
             ) : (
               <UpcomingTransactions
                 transactions={upcomingRows}
+                templateLookup={templateLookup}
                 onViewTransaction={(accountId) => navigate(`/app/transactions?account=${accountId}`)}
               />
             )}
