@@ -26,7 +26,7 @@ import {
 
 const money = (cents) => formatCurrency(cents, 'USD', { hideCents: true });
 
-const PANEL = 'rounded-2xl border border-stone-200/60 bg-white p-5 shadow-sm dark:border-stone-700/60 dark:bg-stone-800';
+const PANEL = 'rounded-2xl border border-stone-200/60 bg-white p-5 shadow-sm dark:border-stone-700 dark:bg-stone-800';
 const PANEL_TITLE = 'text-sm font-semibold text-stone-900 dark:text-stone-100';
 const PANEL_SUB = 'text-xs text-stone-500 dark:text-stone-400';
 const ROW_LINK = 'flex items-center gap-3 rounded-xl px-2 py-2 -mx-2 transition-colors hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-stone-700/40';
@@ -225,7 +225,7 @@ export default function Overview({ month, year, viewMode, asOf }) {
                 <th scope="col" className="pb-2 text-right font-semibold">Income</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-200/60 dark:divide-stone-700/60">
+            <tbody className="divide-y divide-stone-200/60 dark:divide-stone-700">
               {compared.map((c) => (
                 <tr key={c.mode}>
                   <th scope="row" className="py-2.5 text-left font-medium text-stone-700 dark:text-stone-300">{c.label}</th>

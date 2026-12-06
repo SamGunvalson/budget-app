@@ -9,7 +9,7 @@ const TICK_MASK = 'repeating-linear-gradient(90deg, #000 0 calc(2.5% - 2px), tra
 function Stat({ label, value, sub, negative = false, delay = 0 }) {
   return (
     <div
-      className="min-w-0 animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-5 dark:border-stone-700/60 dark:bg-stone-800"
+      className="min-w-0 animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-5 dark:border-stone-700 dark:bg-stone-800"
       style={{ animationDelay: `${delay}ms` }}
     >
       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500 dark:text-stone-400">{label}</p>

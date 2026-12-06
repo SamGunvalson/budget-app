@@ -23,7 +23,7 @@ export default function SegmentedControl({ options, value, onChange, size = 'md'
     <div
       role="group"
       aria-label={ariaLabel}
-      className={`no-scrollbar inline-flex max-w-full overflow-x-auto rounded-xl border border-stone-200/60 bg-stone-50 p-1 shadow-sm dark:border-stone-700/60 dark:bg-stone-700/30 ${className}`}
+      className={`no-scrollbar inline-flex max-w-full overflow-x-auto rounded-xl border border-stone-200/60 bg-stone-50 p-1 shadow-sm dark:border-stone-700 dark:bg-stone-700/30 ${className}`}
     >
       {options.map((opt) => {
         const selected = opt.value === value;

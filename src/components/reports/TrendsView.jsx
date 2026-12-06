@@ -50,7 +50,7 @@ import {
 const money = (cents) => formatCurrency(cents, 'USD', { hideCents: true });
 
 const RANGE_MONTHS = { '6m': 6, '12m': 12, yoy: 24 };
-const PANEL = 'animate-fade-in rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50';
+const PANEL = 'animate-fade-in rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none';
 const PANEL_TITLE = 'text-lg font-semibold text-stone-900 dark:text-stone-100';
 const PANEL_SUB = 'text-xs text-stone-500 dark:text-stone-400';
 const AXIS = { tick: { fill: CHART_AXIS, fontSize: 12 }, axisLine: false, tickLine: false };
@@ -84,7 +84,7 @@ function tickLabel(label, spansYears) {
 function ChartTooltip({ active, payload, label, extra }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-sm shadow-lg shadow-stone-200/40 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-sm shadow-lg shadow-stone-200/40 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
       <p className="mb-1 font-semibold text-stone-700 dark:text-stone-300">{label}</p>
       {payload.map((p) => (
         <p key={p.dataKey} className="flex items-center gap-2 text-stone-700 dark:text-stone-300">
@@ -101,7 +101,7 @@ function PercentTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   const value = payload[0].value;
   return (
-    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-sm shadow-lg dark:border-stone-700/60 dark:bg-stone-800">
+    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-sm shadow-lg dark:border-stone-700 dark:bg-stone-800">
       <p className="mb-1 font-semibold text-stone-700 dark:text-stone-300">{label}</p>
       <p className="text-stone-700 dark:text-stone-300">
         Savings rate: <span className="font-semibold tabular-nums">{value == null ? '—' : `${Math.round(value)}%`}</span>

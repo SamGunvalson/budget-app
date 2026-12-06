@@ -36,6 +36,6 @@ export const PAYMENT_PARTS = [
 
 export { inputClass, labelClass, errorClass } from '../../utils/formClasses';
 export const panelClass =
-  'rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-6 dark:border-stone-700/60 dark:bg-stone-800';
+  'rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-6 dark:border-stone-700 dark:bg-stone-800';
 export const sectionLabelClass =
   'px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-600 dark:text-stone-300';

@@ -291,7 +291,7 @@ export default function SettingsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
 
         {/* ── Appearance ───────────────────────────────── */}
-        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Appearance</h2>
           <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">Choose between light and dark mode.</p>
 
@@ -332,7 +332,7 @@ export default function SettingsPage() {
         </div>
 
         {/* ── Safe Mode ───────────────────────────────── */}
-        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Safe Mode</h2>
           <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">
             Mask financial values and account names for presentations or screen sharing.
@@ -390,7 +390,7 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-6">
 
         {/* ── Quick Transactions ────────────────────── */}
-        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Quick Transactions</h2>
           <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">
             Save transaction defaults so you only enter the amount when posting.
@@ -409,7 +409,7 @@ export default function SettingsPage() {
               </p>
             ) : (
               quickTemplates.map((tpl) => (
-                <div key={tpl.id} className="flex items-center justify-between rounded-xl border border-stone-200/60 bg-stone-50/50 px-3 py-2 dark:border-stone-700/60 dark:bg-stone-900/30">
+                <div key={tpl.id} className="flex items-center justify-between rounded-xl border border-stone-200/60 bg-stone-50/50 px-3 py-2 dark:border-stone-700 dark:bg-stone-900/30">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-stone-800 dark:text-stone-200">{tpl.label}</p>
                     <p className="truncate text-xs text-stone-500 dark:text-stone-400">
@@ -439,7 +439,7 @@ export default function SettingsPage() {
             )}
           </div>
 
-          <div className="mt-5 space-y-3 rounded-xl border border-stone-200/60 bg-stone-50/40 p-4 dark:border-stone-700/60 dark:bg-stone-900/30">
+          <div className="mt-5 space-y-3 rounded-xl border border-stone-200/60 bg-stone-50/40 p-4 dark:border-stone-700 dark:bg-stone-900/30">
             <p className="text-sm font-semibold text-stone-800 dark:text-stone-200">
               {quickForm.id ? 'Edit Quick Template' : 'New Quick Template'}
             </p>
@@ -508,7 +508,7 @@ export default function SettingsPage() {
             </div>
 
             {partnership && (
-              <div className="rounded-xl border border-stone-200/60 bg-white px-3 py-3 dark:border-stone-700/60 dark:bg-stone-800/70">
+              <div className="rounded-xl border border-stone-200/60 bg-white px-3 py-3 dark:border-stone-700 dark:bg-stone-800/70">
                 <div className="mb-2 flex items-center gap-2">
                   <input
                     id="quickSplitToggle"
@@ -578,9 +578,9 @@ export default function SettingsPage() {
 
         {/* ── Budget Thresholds ────────────────────────── */}
         {isLoading ? (
-          <div className="h-64 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50" />
+          <div className="h-64 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none" />
         ) : (
-          <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+          <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
             <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Budget Thresholds</h2>
             <p className="mb-6 text-sm text-stone-500 dark:text-stone-400">
               Control when categories are highlighted as <span className="font-medium text-emerald-600 dark:text-emerald-400">under budget</span>, <span className="font-medium text-warn">warning</span>, or <span className="font-medium text-red-600 dark:text-red-400">danger</span> based on the percentage of budget used.
@@ -741,7 +741,7 @@ export default function SettingsPage() {
         )}
 
         {/* ── Manage Categories ─────────────────────── */}
-        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Manage Categories</h2>
           <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">Create and manage your spending categories.</p>
           <Link
@@ -762,7 +762,7 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-6">
 
         {/* ── Export Data ──────────────────────────────── */}
-        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Export Data</h2>
           <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">
             Download your data for backup or analysis.
@@ -771,7 +771,7 @@ export default function SettingsPage() {
         </div>
 
         {/* ── Import Data ──────────────────────────────── */}
-        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Import Data</h2>
           <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">
             Bulk-import transactions or budgets from a CSV or Excel file.
@@ -801,7 +801,7 @@ export default function SettingsPage() {
         </div>
 
         {/* ── Change Password ──────────────────────────── */}
-        <section className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <section className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="mb-1 text-lg font-semibold text-stone-900 dark:text-stone-100">Change password</h2>
           <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">Update the password for your account.</p>
           <form
@@ -863,7 +863,7 @@ export default function SettingsPage() {
       {/* Import CSV/Excel modal */}
       {showImportModal && (
         <div data-modal-open="true" className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-12 backdrop-blur-sm">
-          <div className="w-full max-w-4xl rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+          <div className="w-full max-w-4xl rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Import Transactions</h2>
               <button

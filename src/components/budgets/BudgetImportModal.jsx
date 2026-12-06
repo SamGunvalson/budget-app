@@ -209,7 +209,7 @@ export default function BudgetImportModal({ initialYear, categories, onClose, on
   // ── Render ──
   return (
     <div data-modal-open="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="animate-fade-in mx-4 max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-stone-200/60 bg-white p-6 shadow-xl shadow-stone-300/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+      <div className="animate-fade-in mx-4 max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-stone-200/60 bg-white p-6 shadow-xl shadow-stone-300/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
         {/* Header */}
         <div className="mb-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -246,7 +246,7 @@ export default function BudgetImportModal({ initialYear, categories, onClose, on
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
+                className="rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
               >
                 Choose CSV File
               </button>
@@ -286,7 +286,7 @@ export default function BudgetImportModal({ initialYear, categories, onClose, on
 
             {/* New categories */}
             {unknownNames.length > 0 && (
-              <div className="rounded-2xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700/60 dark:bg-stone-700/30">
+              <div className="rounded-2xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700 dark:bg-stone-700/30">
                 <h3 className="mb-3 text-lg font-semibold text-stone-900 dark:text-stone-100">
                   New Categories Detected
                 </h3>
@@ -373,7 +373,7 @@ export default function BudgetImportModal({ initialYear, categories, onClose, on
             )}
 
             {/* Preview table */}
-            <div className="overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+            <div className="overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
               <table className="w-full min-w-[800px] text-sm">
                 <thead>
                   <tr className="border-b border-stone-200 bg-stone-50/80 dark:border-stone-700 dark:bg-stone-900/80">
@@ -400,7 +400,7 @@ export default function BudgetImportModal({ initialYear, categories, onClose, on
                     return (
                       <tr
                         key={idx}
-                        className="border-t border-stone-100 hover:bg-amber-50/30 dark:border-stone-700/50 dark:hover:bg-amber-900/10"
+                        className="border-t border-stone-100 hover:bg-amber-50/30 dark:border-stone-700 dark:hover:bg-amber-900/10"
                       >
                         <td className="sticky left-0 z-10 bg-white px-4 py-2 dark:bg-stone-800">
                           <span className="font-medium text-stone-800 dark:text-stone-200">
@@ -468,7 +468,7 @@ export default function BudgetImportModal({ initialYear, categories, onClose, on
                 <button
                   type="button"
                   onClick={handleImport}
-                  className="rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
+                  className="rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
                 >
                   Import Budget
                 </button>
@@ -511,7 +511,7 @@ export default function BudgetImportModal({ initialYear, categories, onClose, on
                 onImportComplete();
                 onClose();
               }}
-              className="rounded-xl bg-amber-500 px-8 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
+              className="rounded-xl bg-amber-500 px-8 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
             >
               Done
             </button>

@@ -15,7 +15,7 @@ export default function AccountList({ accounts, onViewTransactions }) {
 
   if (!accounts || accounts.length === 0) {
     return (
-      <div className="rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+      <div className="rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700 dark:bg-stone-800">
         <EmptyState
           icon={(
             <svg fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -76,7 +76,7 @@ export default function AccountList({ accounts, onViewTransactions }) {
         <button
           type="button"
           onClick={() => setShowClosed((v) => !v)}
-          className="flex items-center gap-1.5 text-sm font-medium text-stone-400 transition-colors hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300"
+          className="flex items-center gap-1.5 text-sm font-medium text-stone-400 transition-colors hover:text-stone-600 dark:text-stone-400 dark:hover:text-stone-300"
         >
           <svg className={`h-4 w-4 transition-transform ${showClosed ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
@@ -117,9 +117,9 @@ function AccountGroup({ title, accounts, total, projectedTotal, totalColor, onVi
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+      <div className="overflow-hidden rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700 dark:bg-stone-800">
       {/* Account rows */}
-      <div className="divide-y divide-stone-200/60 dark:divide-stone-700/50">
+      <div className="divide-y divide-stone-200/60 dark:divide-stone-700">
         {accounts.map((account) => {
           const actual = account.balance;
           const projected = account.projected_balance ?? account.balance;

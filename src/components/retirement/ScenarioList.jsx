@@ -30,7 +30,7 @@ export default function ScenarioList({ scenarios, results, activeId, target, cur
             <li key={s.id}>
               <div
                 className={`flex h-full flex-col rounded-2xl border bg-white p-4 shadow-sm transition-colors dark:bg-stone-800 ${
-                  active ? 'border-stone-900 dark:border-stone-100' : 'border-stone-200/60 dark:border-stone-700/60'
+                  active ? 'border-stone-900 dark:border-stone-100' : 'border-stone-200/60 dark:border-stone-700'
                 }`}
               >
                 <button
@@ -67,7 +67,7 @@ export default function ScenarioList({ scenarios, results, activeId, target, cur
                     </span>
                   </span>
                 </button>
-                <div className="mt-3 flex gap-1 border-t border-stone-200/60 pt-2 dark:border-stone-700/60">
+                <div className="mt-3 flex gap-1 border-t border-stone-200/60 pt-2 dark:border-stone-700">
                   <Button variant="ghost" size="sm" onClick={() => onEdit(s.id)}>Edit</Button>
                   <Button variant="ghost" size="sm" onClick={() => onDuplicate(s.id)}>Duplicate</Button>
                 </div>

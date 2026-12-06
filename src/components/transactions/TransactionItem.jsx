@@ -36,7 +36,7 @@ function TransactionStatusBadges({
       <>
         {isProjected && (
           <span title="Projected" className="inline-flex shrink-0 items-center">
-            <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </span>
@@ -469,7 +469,7 @@ const TransactionItem = forwardRef(function TransactionItem({
       <tr
         ref={ref}
         {...rest}
-        className={`border-b border-stone-200/60 transition-colors dark:border-stone-700/50 ${
+        className={`border-b border-stone-200/60 transition-colors dark:border-stone-700 ${
           isGroupChild ? 'border-l-2 border-l-violet-300 bg-violet-50/20 dark:border-l-violet-700 dark:bg-violet-900/10' : ''
         } ${
           isSelected ? 'bg-amber-50/60 dark:bg-amber-900/20'
@@ -554,7 +554,7 @@ const TransactionItem = forwardRef(function TransactionItem({
     <tr
       ref={ref}
       {...rest}
-      className={`group border-b border-stone-100 transition-colors cursor-pointer dark:border-stone-700/50 ${
+      className={`group border-b border-stone-100 transition-colors cursor-pointer dark:border-stone-700 ${
         isGroupChild ? 'border-l-2 border-l-violet-300 bg-violet-50/20 dark:border-l-violet-700 dark:bg-violet-900/10' : ''
       } ${
         isSelected ? 'bg-amber-50/50 dark:bg-amber-900/20'

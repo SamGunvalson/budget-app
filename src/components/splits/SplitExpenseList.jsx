@@ -74,7 +74,7 @@ export default function SplitExpenseList({ expenses, currentUserId, partnerEmail
       {/* Empty state */}
       {filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-stone-300 bg-white/60 px-6 py-10 text-center dark:border-stone-700 dark:bg-stone-800/40">
-          <svg className="mx-auto h-10 w-10 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor">
+          <svg className="mx-auto h-10 w-10 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
           </svg>
           <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">
@@ -89,7 +89,7 @@ export default function SplitExpenseList({ expenses, currentUserId, partnerEmail
           <p className="mb-2 mt-5 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-600 first:mt-0 dark:text-stone-300">
             {label}
           </p>
-          <div className="divide-y divide-stone-200/60 overflow-hidden rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700/60 dark:border-stone-700/60 dark:bg-stone-800">
+          <div className="divide-y divide-stone-200/60 overflow-hidden rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800">
             {items.map((exp) => {
               const iPaid = exp.paid_by_user_id === currentUserId;
               const totalLabel = formatCurrency(exp.total_amount);

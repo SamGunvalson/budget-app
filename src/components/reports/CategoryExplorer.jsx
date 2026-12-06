@@ -194,9 +194,9 @@ export default function CategoryExplorer({ month, year, viewMode, asOf }) {
   if (isLoading) {
     return (
       <div className="space-y-4" aria-busy="true">
-        <div className="h-28 animate-pulse rounded-2xl border border-stone-200/60 bg-white dark:border-stone-700/60 dark:bg-stone-800" />
+        <div className="h-28 animate-pulse rounded-2xl border border-stone-200/60 bg-white dark:border-stone-700 dark:bg-stone-800" />
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-48 animate-pulse rounded-2xl border border-stone-200/60 bg-white dark:border-stone-700/60 dark:bg-stone-800" />
+          <div key={i} className="h-48 animate-pulse rounded-2xl border border-stone-200/60 bg-white dark:border-stone-700 dark:bg-stone-800" />
         ))}
       </div>
     );
@@ -226,7 +226,7 @@ export default function CategoryExplorer({ month, year, viewMode, asOf }) {
   return (
     <div className="animate-fade-in space-y-6">
       {/* Totals + compare-to */}
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-stone-200/60 bg-white p-5 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+      <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-stone-200/60 bg-white p-5 shadow-sm dark:border-stone-700 dark:bg-stone-800">
         <dl className="grid w-full grid-cols-2 gap-4 sm:w-auto sm:max-w-lg sm:flex-1">
           {[
             { label: 'Spent', value: totals.spent, compare: totals.spentCompare, isIncome: false },
@@ -275,7 +275,7 @@ export default function CategoryExplorer({ month, year, viewMode, asOf }) {
                   {money(group.actual)} {isIncome ? 'received' : 'spent'} · <span className="font-semibold text-stone-700 dark:text-stone-200">{money(group.compare)}</span> {noun}
                 </p>
               </div>
-              <div className="divide-y divide-stone-200/60 overflow-clip rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700/60 dark:border-stone-700/60 dark:bg-stone-800">
+              <div className="divide-y divide-stone-200/60 overflow-clip rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800">
                 {group.rows.map((row) => {
                   const expanded = drill.expandedId === row.categoryId;
                   const name = `${row.name}${row.archived ? ' (Archived)' : ''}`;
@@ -312,7 +312,7 @@ export default function CategoryExplorer({ month, year, viewMode, asOf }) {
                         </div>
                       </button>
                       {expanded && (
-                        <div className="border-t border-stone-200/60 dark:border-stone-700/60">
+                        <div className="border-t border-stone-200/60 dark:border-stone-700">
                           {drill.render(row.categoryId, { name: row.name, color: row.color })}
                         </div>
                       )}

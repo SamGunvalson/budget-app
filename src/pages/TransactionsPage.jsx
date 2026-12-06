@@ -807,7 +807,7 @@ export default function TransactionsPage() {
               type="button"
               title="New Transaction"
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-2 rounded-xl bg-amber-500 px-2.5 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] sm:px-5 sm:py-2.5"
+              className="flex items-center gap-2 rounded-xl bg-amber-500 px-2.5 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] sm:px-5 sm:py-2.5"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -941,7 +941,7 @@ export default function TransactionsPage() {
               />
             ))}
             {showYear && (
-              <p className="pt-2 text-center text-sm text-stone-400 dark:text-stone-500">
+              <p className="pt-2 text-center text-sm text-stone-400 dark:text-stone-400">
                 Loading all transactions for {year}…
               </p>
             )}
@@ -995,7 +995,7 @@ export default function TransactionsPage() {
         {/* Pending edits save bar */}
         {mgr.pendingEdits.size > 0 && (
           <div className="sticky bottom-4 z-10 mx-auto mt-4 max-w-5xl animate-fade-in-up sm:bottom-16">
-            <div className="flex flex-col gap-3 rounded-2xl border border-amber-300/60 bg-amber-50 px-4 py-3 shadow-lg shadow-amber-100/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-amber-700/60 dark:bg-amber-950 dark:shadow-amber-900/30">
+            <div className="flex flex-col gap-3 rounded-2xl border border-amber-300/60 bg-amber-50 px-4 py-3 shadow-lg shadow-amber-100/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-amber-700/60 dark:bg-amber-950 dark:shadow-none">
               <span className="text-sm font-medium text-amber-800 dark:text-amber-300">
                 {mgr.pendingEdits.size} unsaved change{mgr.pendingEdits.size !== 1 ? 's' : ''}
               </span>
@@ -1012,7 +1012,7 @@ export default function TransactionsPage() {
                   type="button"
                   onClick={mgr.handleSaveAllEdits}
                   disabled={mgr.isSavingEdits}
-                  className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-500 active:scale-[0.98] disabled:opacity-50"
+                  className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-500 active:scale-[0.98] disabled:opacity-50"
                 >
                   {mgr.isSavingEdits ? 'Saving…' : 'Save All'}
                 </button>
@@ -1071,7 +1071,7 @@ export default function TransactionsPage() {
                 </div>
               )}
 
-              <div className="rounded-xl border border-stone-200/60 bg-stone-50/60 px-3 py-2 dark:border-stone-700/60 dark:bg-stone-900/40">
+              <div className="rounded-xl border border-stone-200/60 bg-stone-50/60 px-3 py-2 dark:border-stone-700 dark:bg-stone-900/40">
                 <p className="text-sm font-semibold text-stone-800 dark:text-stone-200">{selectedQuickTemplate.description}</p>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
                   {selectedQuickTemplate.payee || 'No payee'}
@@ -1140,7 +1140,7 @@ export default function TransactionsPage() {
                       setSelectedQuickTemplate(tpl);
                       setQuickError('');
                     }}
-                    className="w-full rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-left shadow-sm transition-all hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-stone-700/60 dark:bg-stone-900/40 dark:hover:border-emerald-700 dark:hover:bg-stone-800"
+                    className="w-full rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-left shadow-sm transition-all hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-stone-700 dark:bg-stone-900/40 dark:hover:border-emerald-700 dark:hover:bg-stone-800"
                   >
                     <p className="text-sm font-semibold text-stone-800 dark:text-stone-200">{tpl.label}</p>
                     <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">

@@ -279,10 +279,10 @@ export default function CategoryMatcher({ mappedRows, categories, onConfirm, onB
       )}
 
       {/* Transaction table */}
-      <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700/60">
+      <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700">
         <table className="min-w-full text-sm">
           <thead>
-            <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700/60 dark:bg-stone-700/30">
+            <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700 dark:bg-stone-700/30">
               <th className="px-4 py-2.5 text-left font-medium text-stone-600 w-10">#</th>
               <th className="px-4 py-2.5 text-left font-medium text-stone-600 dark:text-stone-400">Date</th>
               <th className="px-4 py-2.5 text-left font-medium text-stone-600 dark:text-stone-400">Description</th>
@@ -304,14 +304,14 @@ export default function CategoryMatcher({ mappedRows, categories, onConfirm, onB
                     : !row.categoryId ? 'bg-amber-50/30' : ''
                 }`}
               >
-                <td className="px-4 py-2 text-stone-400 text-xs dark:text-stone-500">{row.idx + 1}</td>
+                <td className="px-4 py-2 text-stone-400 text-xs dark:text-stone-400">{row.idx + 1}</td>
                 <td className="px-4 py-2 text-stone-700 whitespace-nowrap dark:text-stone-300">
                   {row.date ? formatDate(row.date) : '—'}
                 </td>
                 <td className="px-4 py-2 text-stone-700 dark:text-stone-300 max-w-[250px]">
                   <div className="truncate">{row.description || '—'}</div>
                   {row.payee && (
-                    <div className="truncate text-xs text-stone-400 dark:text-stone-500">{row.payee}</div>
+                    <div className="truncate text-xs text-stone-400 dark:text-stone-400">{row.payee}</div>
                   )}
                 </td>
                 <td className={`px-4 py-2 text-right font-medium whitespace-nowrap ${
@@ -418,7 +418,7 @@ export default function CategoryMatcher({ mappedRows, categories, onConfirm, onB
           type="button"
           onClick={() => onConfirm(assignments, excludedRows, transferPairs, { manualOverrides, excludedRows, manualUnpairs })}
           disabled={activeRows.length === 0 || unmatchedCount > 0}
-          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
         >
           Import {activeRows.length} Transaction{activeRows.length !== 1 ? 's' : ''}
         </button>

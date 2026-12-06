@@ -54,7 +54,7 @@ function SectionToggle({ open, onToggle, title, badge, icon }) {
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className={`flex w-full items-center justify-between border border-stone-200/60 bg-stone-50/60 px-4 py-3 text-left transition-colors hover:bg-stone-100/60 dark:border-stone-700/60 dark:bg-stone-800/40 dark:hover:bg-stone-700/40 ${open ? 'rounded-t-xl' : 'rounded-xl'}`}
+      className={`flex w-full items-center justify-between border border-stone-200/60 bg-stone-50/60 px-4 py-3 text-left transition-colors hover:bg-stone-100/60 dark:border-stone-700 dark:bg-stone-800/40 dark:hover:bg-stone-700/40 ${open ? 'rounded-t-xl' : 'rounded-xl'}`}
     >
       <div className="flex items-center gap-2">
         {icon}
@@ -428,7 +428,7 @@ export default function AccountsPage() {
                   min={(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; })()}
                   max={maxProjectedDate}
                   onChange={handleProjectedToDateChange}
-                  className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-3 py-1.5 text-sm text-stone-800 shadow-sm transition-colors focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-200 dark:focus:border-amber-500"
+                  className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-3 py-1.5 text-sm text-stone-800 shadow-sm transition-colors focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:focus:border-amber-500"
                 />
                 {projectedToDate && projectedToDate !== maxProjectedDate && (
                   <button
@@ -452,7 +452,7 @@ export default function AccountsPage() {
         )}
 
         {/* Section tabs */}
-        <div className="mb-6 inline-flex rounded-xl border border-stone-200/60 bg-stone-50 p-1 shadow-sm dark:border-stone-700/60 dark:bg-stone-700/30">
+        <div className="mb-6 inline-flex rounded-xl border border-stone-200/60 bg-stone-50 p-1 shadow-sm dark:border-stone-700 dark:bg-stone-700/30">
           {[
             { key: 'overview', label: 'Overview' },
             { key: 'cashflow', label: 'Cashflow' },
@@ -557,7 +557,7 @@ export default function AccountsPage() {
             {/* Cashflow chart */}
             <Suspense
               fallback={
-                <div className="h-80 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50" />
+                <div className="h-80 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none" />
               }
             >
               <CashflowChart
@@ -598,7 +598,7 @@ export default function AccountsPage() {
                 )}
               />
               {showPlayground && (
-                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700/60 dark:bg-stone-800/30">
+                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700 dark:bg-stone-800/30">
                   <TestTransactions
                     accounts={openAccounts}
                     items={playgroundItems}
@@ -627,7 +627,7 @@ export default function AccountsPage() {
                 )}
               />
               {showSetup && (
-                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700/60 dark:bg-stone-800/30">
+                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700 dark:bg-stone-800/30">
                   <CashflowAccountSetup
                     accounts={openAccounts}
                     roles={cashflow.roles}

@@ -78,7 +78,7 @@ export default function Modal({ title, onClose, children, wide = false }) {
       className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-start justify-center overflow-y-auto border-0 bg-black/40 p-4 pt-8 text-inherit backdrop-blur-sm backdrop:bg-transparent focus:outline-none mobile:items-end mobile:overflow-hidden mobile:p-0 mobile:pt-0"
     >
       <div
-        className={`w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} mb-8 rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50 mobile:mb-0 mobile:max-h-[92dvh] mobile:max-w-none mobile:animate-slide-up-mobile mobile:overflow-y-auto mobile:overscroll-contain mobile:rounded-b-none mobile:border-b-0 mobile:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]`}
+        className={`w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} mb-8 rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50 mobile:mb-0 mobile:max-h-[92dvh] mobile:max-w-none mobile:animate-slide-up-mobile mobile:overflow-y-auto mobile:overscroll-contain mobile:rounded-b-none mobile:border-b-0 mobile:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]`}
       >
         <div aria-hidden="true" className="-mt-3 mb-3 hidden justify-center mobile:flex">
           <span className="h-1 w-10 rounded-full bg-stone-300 dark:bg-stone-600" />

@@ -20,7 +20,7 @@ import { CHART_AXIS, CHART_GOLD, CHART_GRID, CHART_INCOME, CHART_MUTED, CHART_SP
 function TrendTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 shadow-lg shadow-stone-200/40 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 shadow-lg shadow-stone-200/40 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
       <p className="mb-1 text-sm font-semibold text-stone-700 dark:text-stone-300">{label}</p>
       {payload.map((p) => (
         <p key={p.dataKey} className="text-sm" style={{ color: p.color }}>
@@ -37,7 +37,7 @@ function TrendTooltip({ active, payload, label }) {
 function YoYTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 shadow-lg shadow-stone-200/40 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 shadow-lg shadow-stone-200/40 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
       <p className="mb-1 text-sm font-semibold text-stone-700 dark:text-stone-300">{label}</p>
       {payload.map((p) => (
         <p key={p.dataKey} className="text-sm" style={{ color: p.color }}>
@@ -116,7 +116,7 @@ export default function TrendChart({ range, monthlyData = [], caption }) {
 
   /* ---- render ---- */
   return (
-    <div className="animate-fade-in rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="animate-fade-in rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
       {/* The range toggle lives in the Reports control row. */}
       <h3 className="text-lg font-semibold text-stone-900 dark:text-stone-100">
         {range === 'yoy' ? 'Spending, year over year' : 'Income vs spending'}
@@ -128,7 +128,7 @@ export default function TrendChart({ range, monthlyData = [], caption }) {
       {range === 'yoy' ? (
         /* ---------- Year-over-Year line chart ---------- */
         yoyData.length === 0 ? (
-          <p className="py-16 text-center text-sm text-stone-400 dark:text-stone-500">
+          <p className="py-16 text-center text-sm text-stone-400 dark:text-stone-400">
             Not enough data for year-over-year comparison.
           </p>
         ) : (
@@ -174,7 +174,7 @@ export default function TrendChart({ range, monthlyData = [], caption }) {
       ) : (
         /* ---------- 6m / 12m area chart ---------- */
         areaData.length === 0 ? (
-          <p className="py-16 text-center text-sm text-stone-400 dark:text-stone-500">
+          <p className="py-16 text-center text-sm text-stone-400 dark:text-stone-400">
             No spending data for this period.
           </p>
         ) : (

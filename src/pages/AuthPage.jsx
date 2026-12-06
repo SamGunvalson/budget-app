@@ -74,7 +74,7 @@ function AuthPage() {
   if (isChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center app-bg">
-        <div className="flex items-center gap-3 rounded-2xl bg-white px-6 py-4 shadow-lg shadow-stone-200/50 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="flex items-center gap-3 rounded-2xl bg-white px-6 py-4 shadow-lg shadow-stone-200/50 dark:bg-stone-800 dark:shadow-none">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
           <span className="text-sm font-medium text-stone-600 dark:text-stone-300">Loading...</span>
         </div>
@@ -111,7 +111,7 @@ function AuthPage() {
           {features.map((f) => (
             <div
               key={f.text}
-              className="flex items-center gap-3 rounded-xl border border-stone-200/60 bg-white/70 px-4 py-3 shadow-sm backdrop-blur-sm dark:border-stone-700/60 dark:bg-stone-800/70"
+              className="flex items-center gap-3 rounded-xl border border-stone-200/60 bg-white/70 px-4 py-3 shadow-sm backdrop-blur-sm dark:border-stone-700 dark:bg-stone-800/70"
             >
               {f.icon}
               <p className="text-sm font-medium text-stone-700 dark:text-stone-300">{f.text}</p>
@@ -120,7 +120,7 @@ function AuthPage() {
         </div>
 
         {/* Auth Form Card */}
-        <div className="animate-fade-in-up mx-auto max-w-md rounded-2xl border border-stone-200/60 bg-white p-6 shadow-xl shadow-stone-200/50 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50" style={{ animationDelay: '200ms' }}>
+        <div className="animate-fade-in-up mx-auto max-w-md rounded-2xl border border-stone-200/60 bg-white p-6 shadow-xl shadow-stone-200/50 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none" style={{ animationDelay: '200ms' }}>
           {/* Mode Toggle */}
           <div className="mb-5 flex gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-700">
             <button
@@ -156,7 +156,7 @@ function AuthPage() {
             )}
           </div>
 
-          <p className="mt-6 text-center text-xs text-stone-400 dark:text-stone-500">
+          <p className="mt-6 text-center text-xs text-stone-400 dark:text-stone-400">
             Connections are encrypted in transit (TLS) and protected at rest by your provider.
           </p>
         </div>

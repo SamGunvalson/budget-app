@@ -113,7 +113,7 @@ export default function PayeeExplorer({ month, year, asOf }) {
     return (
       <div className="space-y-3" aria-busy="true">
         {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="h-20 animate-pulse rounded-2xl border border-stone-200/60 bg-white dark:border-stone-700/60 dark:bg-stone-800" />
+          <div key={i} className="h-20 animate-pulse rounded-2xl border border-stone-200/60 bg-white dark:border-stone-700 dark:bg-stone-800" />
         ))}
       </div>
     );
@@ -172,7 +172,7 @@ export default function PayeeExplorer({ month, year, asOf }) {
             : 'Try another filter or search.'}
         />
       ) : (
-        <div className="divide-y divide-stone-200/60 overflow-clip rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700/60 dark:border-stone-700/60 dark:bg-stone-800">
+        <div className="divide-y divide-stone-200/60 overflow-clip rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800">
           {visible.slice(0, limit).map((group) => {
             const expanded = expandedKey === group.key;
             return (
@@ -223,7 +223,7 @@ export default function PayeeExplorer({ month, year, asOf }) {
                   </button>}
                 </div>
                 {expanded && (
-                  <div className="border-t border-stone-200/60 dark:border-stone-700/60">
+                  <div className="border-t border-stone-200/60 dark:border-stone-700">
                     <CategoryDrillDown
                       transactions={payeeTransactions(windowTransactions, group.key)}
                       categories={categories}
@@ -246,7 +246,7 @@ export default function PayeeExplorer({ month, year, asOf }) {
         <button
           type="button"
           onClick={() => setLimit((n) => n + PAGE_SIZE)}
-          className="w-full rounded-xl border border-stone-200/60 bg-white py-2.5 text-sm font-medium text-stone-600 hover:bg-stone-50 dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+          className="w-full rounded-xl border border-stone-200/60 bg-white py-2.5 text-sm font-medium text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
         >
           Show {Math.min(PAGE_SIZE, visible.length - limit)} more
         </button>

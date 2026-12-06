@@ -213,7 +213,7 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
     <>
       {hasProjected && (
         <span title="Projected" className="inline-flex shrink-0 items-center">
-          <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+          <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </span>
@@ -247,7 +247,7 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
       <tr
         ref={ref}
         {...rest}
-        className={`border-b border-stone-100 transition-colors dark:border-stone-700/50 cursor-pointer ${rowBg}`}
+        className={`border-b border-stone-100 transition-colors dark:border-stone-700 cursor-pointer ${rowBg}`}
         onClick={onToggleExpand}
       >
         {showCheckbox && (
@@ -263,7 +263,7 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
           <button type="button" aria-expanded={isExpanded} className="flex w-full min-w-0 items-center gap-1.5 text-left">
             {/* Chevron */}
             <svg
-              className={`h-3.5 w-3.5 shrink-0 text-stone-400 transition-transform dark:text-stone-500 ${isExpanded ? 'rotate-90' : ''}`}
+              className={`h-3.5 w-3.5 shrink-0 text-stone-400 transition-transform dark:text-stone-400 ${isExpanded ? 'rotate-90' : ''}`}
               fill="none"
               viewBox="0 0 24 24"
               strokeWidth={2.5}
@@ -299,7 +299,7 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
           <span className="text-xs font-bold">{isPositive ? '+' : '−'}</span>
           {formatCurrency(Math.abs(netAmount))}
           {isMixedWithTransfers && (
-            <div className="text-[10px] font-normal text-stone-400 dark:text-stone-500">after transfers</div>
+            <div className="text-[10px] font-normal text-stone-400 dark:text-stone-400">after transfers</div>
           )}
         </td>
 
@@ -322,7 +322,7 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
     <tr
       ref={ref}
       {...rest}
-      className={`border-b border-stone-100 transition-colors dark:border-stone-700/50 cursor-pointer hover:brightness-95 dark:hover:brightness-110 ${rowBg}`}
+      className={`border-b border-stone-100 transition-colors dark:border-stone-700 cursor-pointer hover:brightness-95 dark:hover:brightness-110 ${rowBg}`}
       onClick={onToggleExpand}
     >
       {/* Checkbox */}
@@ -391,7 +391,7 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
         <span className="text-xs font-bold">{isPositive ? '+' : '−'}</span>
         {formatCurrency(Math.abs(netAmount))}
         {isMixedWithTransfers && (
-          <div className="text-[10px] font-normal text-stone-400 dark:text-stone-500">after transfers</div>
+          <div className="text-[10px] font-normal text-stone-400 dark:text-stone-400">after transfers</div>
         )}
       </td>
 

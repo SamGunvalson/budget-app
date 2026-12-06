@@ -115,7 +115,7 @@ export default function CategoryColorsModal({ categories, onRecolor, onClose }) 
         <p role="alert" className="mb-3 text-sm text-red-600 dark:text-red-400">{error}</p>
       )}
 
-      <ul className="divide-y divide-stone-200/60 dark:divide-stone-700/60">
+      <ul className="divide-y divide-stone-200/60 dark:divide-stone-700">
         {groups.map((g) => (
           <li key={g.hex} className="py-3">
             <div className="flex items-center gap-3">

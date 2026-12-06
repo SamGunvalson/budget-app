@@ -59,7 +59,7 @@ function MobileAccountMenu({ pathname, onSignOut, isSigningOut }) {
         )}
       </button>
       {menuOpen && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-stone-200/60 bg-white py-2 shadow-xl dark:border-stone-700/60 dark:bg-stone-800">
+        <div className="absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-stone-200/60 bg-white py-2 shadow-xl dark:border-stone-700 dark:bg-stone-800">
           {menuPages.map((page) => {
             const isActive = pathname === page.link;
             return (
@@ -150,7 +150,7 @@ export default function TopBar() {
   );
 
   return (
-    <nav className="safe-area-pt sticky top-0 z-30 border-b border-stone-200/60 bg-panel/85 backdrop-blur-md dark:border-stone-700/60">
+    <nav className="safe-area-pt sticky top-0 z-30 border-b border-stone-200/60 bg-panel/85 backdrop-blur-md dark:border-stone-700">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         {/* Left: logo */}
         <div className="flex items-center gap-3">
@@ -186,7 +186,7 @@ export default function TopBar() {
       </div>
 
       {/* Desktop page tabs (mobile uses the bottom tab bar) */}
-      <div className="hidden border-t border-stone-200/60 desktop:block dark:border-stone-700/60">
+      <div className="hidden border-t border-stone-200/60 desktop:block dark:border-stone-700">
         <div className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar px-4 sm:px-6">
           {navPages.map((page) => {
             const isActive = pathname === page.link;

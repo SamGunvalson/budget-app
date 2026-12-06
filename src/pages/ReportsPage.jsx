@@ -24,7 +24,7 @@ import IncludePendingToggle from '../components/reports/IncludePendingToggle';
 // Skeleton placeholder shown while a lazy chart chunk is downloading.
 function ChartFallback() {
   return (
-    <div className="h-72 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50" />
+    <div className="h-72 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none" />
   );
 }
 

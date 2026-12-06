@@ -537,7 +537,7 @@ export default function TransactionForm({ categories: allCategories = [], accoun
               onClick={() => setGainOrLoss('gain')}
               className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${
                 gainOrLoss === 'gain'
-                  ? 'bg-emerald-500 text-white shadow-md shadow-emerald-200/50 dark:shadow-emerald-900/30'
+                  ? 'bg-emerald-500 text-white shadow-md shadow-emerald-200/50 dark:shadow-none'
                   : 'border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
               }`}
             >
@@ -548,7 +548,7 @@ export default function TransactionForm({ categories: allCategories = [], accoun
               onClick={() => setGainOrLoss('loss')}
               className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${
                 gainOrLoss === 'loss'
-                  ? 'bg-red-500 text-white shadow-md shadow-red-200/50 dark:shadow-red-900/30'
+                  ? 'bg-red-500 text-white shadow-md shadow-red-200/50 dark:shadow-none'
                   : 'border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
               }`}
             >
@@ -714,7 +714,7 @@ export default function TransactionForm({ categories: allCategories = [], accoun
         <button
           type="submit"
           disabled={isSaving}
-          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none dark:shadow-amber-900/30 dark:hover:shadow-amber-900/30"
+          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none dark:shadow-none dark:hover:shadow-none dark:hover:shadow-amber-900/30"
         >
           {isSaving ? 'Saving…' : isEditing ? 'Update Transaction' : 'Add Transaction'}
         </button>

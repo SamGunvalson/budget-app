@@ -169,7 +169,7 @@ function CategoryForm({ initialValues, onSubmit, onCancel, isEditing = false, ca
         <ColorPalettePicker value={color} onChange={pickColor} usage={usage} />
 
         {/* Selected color + who else uses it */}
-        <div className="flex items-start gap-3 rounded-xl border border-stone-200/60 bg-stone-50/60 p-3 dark:border-stone-700/60 dark:bg-stone-900/30">
+        <div className="flex items-start gap-3 rounded-xl border border-stone-200/60 bg-stone-50/60 p-3 dark:border-stone-700 dark:bg-stone-900/30">
           <span className="mt-0.5 h-8 w-8 shrink-0 rounded-lg shadow-sm" style={{ backgroundColor: color }} />
           <div className="min-w-0 flex-1 text-xs">
             <p className="text-sm font-semibold text-stone-800 dark:text-stone-100">{describeColor(color)}</p>
@@ -267,7 +267,7 @@ function CategoryForm({ initialValues, onSubmit, onCancel, isEditing = false, ca
         <button
           type="submit"
           disabled={isSubmitting}
-          className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+          className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
         >
           {isSubmitting
             ? isEditing

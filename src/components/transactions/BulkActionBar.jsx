@@ -24,7 +24,7 @@ export default function BulkActionBar({ selectedCount, categories, onRecategoriz
 
   return (
     <div className="sticky bottom-4 z-20 mx-auto mobile:bottom-[calc(var(--bottom-chrome,0px)+0.5rem)] max-w-5xl animate-fade-in-up px-2 sm:px-0">
-      <div className="flex flex-col gap-2 rounded-2xl border border-amber-200/60 bg-amber-50 px-4 py-3 shadow-lg shadow-amber-100/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-amber-700/60 dark:bg-amber-950 dark:shadow-amber-900/50">
+      <div className="flex flex-col gap-2 rounded-2xl border border-amber-200/60 bg-amber-50 px-4 py-3 shadow-lg shadow-amber-100/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-amber-700/60 dark:bg-amber-950 dark:shadow-none">
         {/* Selection count */}
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-stone-950">
@@ -131,7 +131,7 @@ export default function BulkActionBar({ selectedCount, categories, onRecategoriz
               <button
                 type="button"
                 onClick={() => { setShowRecategorize(false); setSelectedCategoryId(''); }}
-                className="rounded-lg p-2 text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300"
+                className="rounded-lg p-2 text-stone-400 hover:text-stone-600 dark:text-stone-400 dark:hover:text-stone-300"
                 title="Cancel"
               >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -170,7 +170,7 @@ export default function BulkActionBar({ selectedCount, categories, onRecategoriz
           <button
             type="button"
             onClick={() => { onDeselectAll(); setShowRecategorize(false); setShowDeleteConfirm(false); }}
-            className="rounded-lg p-2 text-stone-400 transition-colors hover:bg-stone-200/50 hover:text-stone-600 dark:text-stone-500 dark:hover:bg-stone-700/50 dark:hover:text-stone-300"
+            className="rounded-lg p-2 text-stone-400 transition-colors hover:bg-stone-200/50 hover:text-stone-600 dark:text-stone-400 dark:hover:bg-stone-700/50 dark:hover:text-stone-300"
             title="Deselect all"
           >
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">

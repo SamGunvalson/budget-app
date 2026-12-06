@@ -169,7 +169,7 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, taxEnabled, 
                 className={`rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                   selected
                     ? 'border-stone-900 bg-stone-50 dark:border-stone-100 dark:bg-stone-700/40'
-                    : 'border-stone-200/60 hover:bg-stone-50 dark:border-stone-700/60 dark:hover:bg-stone-700/30'
+                    : 'border-stone-200/60 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-700/30'
                 }`}
               >
                 <span className="block text-sm font-semibold text-stone-900 dark:text-stone-100">{m.label}</span>
@@ -214,7 +214,7 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, taxEnabled, 
                   className={`rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                     selected
                       ? 'border-stone-900 bg-stone-50 dark:border-stone-100 dark:bg-stone-700/40'
-                      : 'border-stone-200/60 hover:bg-stone-50 dark:border-stone-700/60 dark:hover:bg-stone-700/30'
+                      : 'border-stone-200/60 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-700/30'
                   }`}
                 >
                   <span className="block text-sm font-semibold text-stone-900 dark:text-stone-100">{w.label}</span>
@@ -245,7 +245,7 @@ export default function ScenarioForm({ scenario, isNew, hasPartner, taxEnabled, 
         {form.streams.length > 0 && (
           <ul className="space-y-3">
             {form.streams.map((s) => (
-              <li key={s.id} className="rounded-xl border border-stone-200/60 p-3 dark:border-stone-700/60">
+              <li key={s.id} className="rounded-xl border border-stone-200/60 p-3 dark:border-stone-700">
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto_5rem_8rem_auto] sm:items-center">
                   <input aria-label="Income name" type="text" value={s.name} onChange={(e) => setStream(s.id, { name: e.target.value })} className={smallInput} />
                   {hasPartner ? (

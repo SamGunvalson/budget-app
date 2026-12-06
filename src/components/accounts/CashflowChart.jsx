@@ -82,7 +82,7 @@ function CashflowTooltip({ active, payload, label, accountMap, settlementsByDate
   };
 
   return (
-    <div className="max-w-xs rounded-xl border border-stone-200/60 bg-white px-3.5 py-2.5 shadow-lg shadow-stone-900/10 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="max-w-xs rounded-xl border border-stone-200/60 bg-white px-3.5 py-2.5 shadow-lg shadow-stone-900/10 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
       <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500 dark:text-stone-400">
         {label ? formatDateLabel(label, true) : ''}
       </p>
@@ -98,7 +98,7 @@ function CashflowTooltip({ active, payload, label, accountMap, settlementsByDate
         ))}
       </div>
       {settlements.length > 0 && (
-        <div className="mt-2 border-t border-stone-200/60 pt-2 dark:border-stone-700/60">
+        <div className="mt-2 border-t border-stone-200/60 pt-2 dark:border-stone-700">
           {settlements.map((s) => (
             <p key={`${s.cardId}-${s.closeDate}`} className="text-xs text-soft">
               {maskAccountName(accountMap[s.cardId]?.name || 'Card')} statement paid from{' '}
@@ -235,7 +235,7 @@ export default function CashflowChart({
         Balance over time
       </h2>
 
-      <div className="rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-6 dark:border-stone-700/60 dark:bg-stone-800">
+      <div className="rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-6 dark:border-stone-700 dark:bg-stone-800">
         {/* Legend + range toggle */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-medium text-soft">
@@ -249,7 +249,7 @@ export default function CashflowChart({
               <span className="flex items-center gap-1.5"><LegendSwatch color={SOFT} dashed opacity={0.6} />Projected</span>
             )}
           </div>
-          <div className="inline-flex rounded-lg border border-stone-200/60 bg-stone-50 p-0.5 dark:border-stone-700/60 dark:bg-stone-700/30">
+          <div className="inline-flex rounded-lg border border-stone-200/60 bg-stone-50 p-0.5 dark:border-stone-700 dark:bg-stone-700/30">
             {CASHFLOW_RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
@@ -271,7 +271,7 @@ export default function CashflowChart({
         {isLoading ? (
           <div className="h-60 animate-pulse rounded-xl bg-stone-100 dark:bg-stone-700/50" />
         ) : data.length === 0 ? (
-          <p className="py-10 text-center text-sm text-stone-400 dark:text-stone-500">
+          <p className="py-10 text-center text-sm text-stone-400 dark:text-stone-400">
             {showCash || drawnIds.length
               ? 'No data for this period.'
               : 'Pick accounts below, or mark an account as cash, to see a forecast.'}
@@ -369,7 +369,7 @@ export default function CashflowChart({
 
         {/* Account toggles — also the legend for the account lines */}
         {selectableAccounts.length > 0 && (
-          <div className="mt-4 border-t border-stone-200/60 pt-4 dark:border-stone-700/60">
+          <div className="mt-4 border-t border-stone-200/60 pt-4 dark:border-stone-700">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500 dark:text-stone-400">
                 Accounts on chart
@@ -394,7 +394,7 @@ export default function CashflowChart({
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                       isSelected
                         ? 'border-stone-300 bg-stone-100 text-ink dark:border-stone-600 dark:bg-stone-700/60'
-                        : 'border-stone-200/60 text-stone-500 hover:border-stone-400 hover:text-stone-800 dark:border-stone-700/60 dark:text-stone-400 dark:hover:border-stone-500 dark:hover:text-stone-200'
+                        : 'border-stone-200/60 text-stone-500 hover:border-stone-400 hover:text-stone-800 dark:border-stone-700 dark:text-stone-400 dark:hover:border-stone-500 dark:hover:text-stone-200'
                     }`}
                   >
                     <span

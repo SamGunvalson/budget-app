@@ -335,7 +335,7 @@ export default function RecurringGroupForm({
   // Type badge colors
   const typeBadge = (type, active) => {
     const base = 'rounded px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none transition-all cursor-pointer';
-    if (!active) return `${base} text-stone-400 hover:bg-stone-100 dark:text-stone-500 dark:hover:bg-stone-700`;
+    if (!active) return `${base} text-stone-400 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-700`;
     if (type === 'expense') return `${base} bg-amber-500 text-stone-950 shadow-sm`;
     if (type === 'income') return `${base} bg-emerald-500 text-white shadow-sm`;
     return `${base} bg-blue-500 text-white shadow-sm`;
@@ -353,7 +353,7 @@ export default function RecurringGroupForm({
       )}
 
       {/* ── Group Details (Administrative / Defaults) ── */}
-      <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700/40 dark:bg-stone-800/50">
+      <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700 dark:bg-stone-800/50">
         <button
           type="button"
           onClick={() => setDetailsOpen((v) => !v)}
@@ -362,7 +362,7 @@ export default function RecurringGroupForm({
           <span className="flex items-center text-sm font-semibold text-stone-800 dark:text-stone-200">
             Group Details
             <span className="group relative ml-1.5 inline-flex cursor-default">
-              <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+              <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
               </svg>
               <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-52 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -382,7 +382,7 @@ export default function RecurringGroupForm({
               </span>
             )}
             <svg
-              className={`h-4 w-4 shrink-0 text-stone-400 transition-transform dark:text-stone-500 ${detailsOpen ? 'rotate-180' : ''}`}
+              className={`h-4 w-4 shrink-0 text-stone-400 transition-transform dark:text-stone-400 ${detailsOpen ? 'rotate-180' : ''}`}
               fill="none"
               viewBox="0 0 24 24"
               strokeWidth={2}
@@ -411,7 +411,7 @@ export default function RecurringGroupForm({
             <label className={labelClass}>
               Default Payee *
               <span className="group relative ml-1.5 inline-flex cursor-default">
-                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                 </svg>
                 <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-52 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -436,7 +436,7 @@ export default function RecurringGroupForm({
             <label className={labelClass}>
               Default Account *
               <span className="group relative ml-1.5 inline-flex cursor-default">
-                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                 </svg>
                 <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-52 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -460,7 +460,7 @@ export default function RecurringGroupForm({
             <label className={labelClass}>
               Default Category
               <span className="group relative ml-1.5 inline-flex cursor-default">
-                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                 </svg>
                 <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-52 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -605,7 +605,7 @@ export default function RecurringGroupForm({
             Auto-post on due date
           </span>
           <span className="group relative inline-flex cursor-default">
-            <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
             </svg>
             <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-56 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -639,9 +639,9 @@ export default function RecurringGroupForm({
 
         {/* Desktop table layout */}
         <div className="hidden sm:block">
-          <div className="rounded-xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700/40 dark:bg-stone-800/80">
+          <div className="rounded-xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700 dark:bg-stone-800/80">
             {/* Table header */}
-            <div className="grid grid-cols-[60px_1fr_1fr_90px_1fr_1fr_100px_36px] gap-1 border-b border-stone-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:border-stone-700/40 dark:text-stone-500">
+            <div className="grid grid-cols-[60px_1fr_1fr_90px_1fr_1fr_100px_36px] gap-1 border-b border-stone-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:border-stone-700 dark:text-stone-400">
               <span>Type</span>
               <span>Payee</span>
               <span>Description</span>
@@ -663,7 +663,7 @@ export default function RecurringGroupForm({
                   <div
                     className={`grid grid-cols-[60px_1fr_1fr_90px_1fr_1fr_100px_36px] items-center gap-1 px-3 py-1.5 ${
                       hasErrors ? 'bg-red-50/50 dark:bg-red-950/10' : ''
-                    } ${index > 0 ? 'border-t border-stone-50 dark:border-stone-700/20' : ''}`}
+                    } ${index > 0 ? 'border-t border-stone-50 dark:border-stone-700' : ''}`}
                   >
                     {/* Type toggle */}
                     <div className="flex gap-0.5">
@@ -841,7 +841,7 @@ export default function RecurringGroupForm({
             return (
               <div
                 key={child._key}
-                className="rounded-xl border border-stone-200/60 bg-white p-3 shadow-sm dark:border-stone-700/40 dark:bg-stone-800/80"
+                className="rounded-xl border border-stone-200/60 bg-white p-3 shadow-sm dark:border-stone-700 dark:bg-stone-800/80"
               >
                 {/* Top row: type badges + delete */}
                 <div className="mb-1.5 flex items-center justify-between">
@@ -983,7 +983,7 @@ export default function RecurringGroupForm({
 
       {/* ── Net Summary (read-only) ── */}
       {children.some((c) => parseFloat(c.amount) > 0) && (
-        <div className="rounded-xl border border-stone-200/60 bg-gradient-to-r from-stone-50 to-stone-100 p-4 dark:border-stone-700/40 dark:from-stone-800/50 dark:to-stone-800/80">
+        <div className="rounded-xl border border-stone-200/60 bg-gradient-to-r from-stone-50 to-stone-100 p-4 dark:border-stone-700 dark:from-stone-800/50 dark:to-stone-800/80">
           <h3 className="mb-3 text-sm font-semibold text-stone-800 dark:text-stone-200">
             Summary
           </h3>

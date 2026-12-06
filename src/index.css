@@ -295,6 +295,10 @@
 
 body {
   font-variant-numeric: tabular-nums;
+  /* Grayscale antialiasing: stops macOS from thickening light-on-dark text,
+   * which otherwise reads as soft or haloed in dark mode. */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   background-color: var(--app-paper);
   /* Room for the mobile tab bar + page actions (set by MobileChrome). */
   padding-bottom: var(--bottom-chrome, 0px);

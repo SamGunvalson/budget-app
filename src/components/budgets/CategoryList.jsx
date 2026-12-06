@@ -82,7 +82,7 @@ function CategoryList({ categories = [], onEdit, onDelete, deletingId, onArchive
               {items.map((category) => (
                 <div
                   key={category.id}
-                  className="group flex items-center justify-between rounded-xl border border-stone-200/60 bg-white p-4 shadow-sm shadow-stone-200/30 transition-all hover:shadow-md hover:shadow-stone-200/40 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50 dark:hover:shadow-stone-900/60"
+                  className="group flex items-center justify-between rounded-xl border border-stone-200/60 bg-white p-4 shadow-sm shadow-stone-200/30 transition-all hover:shadow-md hover:shadow-stone-200/40 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none dark:hover:shadow-none"
                 >
                   {/* Left: color swatch + name */}
                   <div className="flex items-center gap-3 overflow-hidden">
@@ -105,7 +105,7 @@ function CategoryList({ categories = [], onEdit, onDelete, deletingId, onArchive
                           </span>
                         )}
                       </div>
-                      <p className="text-xs font-mono text-stone-400 dark:text-stone-500">{category.color}</p>
+                      <p className="text-xs font-mono text-stone-400 dark:text-stone-400">{category.color}</p>
                     </div>
                   </div>
 

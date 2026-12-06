@@ -169,7 +169,7 @@ export default function HomeHistory({ home, onAdd, onRemove, onEditCosts }) {
             {spec.empty ?? 'No cost entries yet. Add them in Edit home.'}
           </p>
         ) : (
-          <ul className="mt-4 divide-y divide-stone-200/60 dark:divide-stone-700/60">
+          <ul className="mt-4 divide-y divide-stone-200/60 dark:divide-stone-700">
             {entries.map((entry) =>
               active === 'costs' ? (
                 <li key={entry.id} className="flex items-start justify-between gap-3 py-2.5">

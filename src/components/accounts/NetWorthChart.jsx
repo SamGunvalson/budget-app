@@ -29,7 +29,7 @@ function NetWorthTooltip({ active, payload, label }) {
   if (!entry) return null;
 
   return (
-    <div className="rounded-xl border border-stone-200/60 bg-white px-3.5 py-2.5 shadow-lg shadow-stone-900/10 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="rounded-xl border border-stone-200/60 bg-white px-3.5 py-2.5 shadow-lg shadow-stone-900/10 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500 dark:text-stone-400">
         {label}
         {!actual && <span className="ml-1.5 normal-case tracking-normal font-medium">· projected</span>}
@@ -162,7 +162,7 @@ export default function NetWorthChart({ data = [], projectedData = [], projected
         Net worth over time
       </h2>
 
-      <div className="rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-6 dark:border-stone-700/60 dark:bg-stone-800">
+      <div className="rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm sm:p-6 dark:border-stone-700 dark:bg-stone-800">
         {/* Legend + range toggle */}
         <div className="mb-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-4 text-[11px] font-medium text-soft">
@@ -181,7 +181,7 @@ export default function NetWorthChart({ data = [], projectedData = [], projected
               </span>
             )}
           </div>
-          <div className="inline-flex rounded-lg border border-stone-200/60 bg-stone-50 p-0.5 dark:border-stone-700/60 dark:bg-stone-700/30">
+          <div className="inline-flex rounded-lg border border-stone-200/60 bg-stone-50 p-0.5 dark:border-stone-700 dark:bg-stone-700/30">
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
@@ -201,7 +201,7 @@ export default function NetWorthChart({ data = [], projectedData = [], projected
         </div>
 
         {chartData.length === 0 ? (
-          <p className="py-10 text-center text-sm text-stone-400 dark:text-stone-500">
+          <p className="py-10 text-center text-sm text-stone-400 dark:text-stone-400">
             No data for this period.
           </p>
         ) : (

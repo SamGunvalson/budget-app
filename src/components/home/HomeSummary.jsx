@@ -60,7 +60,7 @@ function PaymentBreakdown({ payment, postPayoffMonthly }) {
           ))}
         </ul>
         {postPayoffMonthly > 0 && (
-          <p className="mt-4 border-t border-stone-200/60 pt-3 text-xs text-stone-500 dark:border-stone-700/60 dark:text-stone-400">
+          <p className="mt-4 border-t border-stone-200/60 pt-3 text-xs text-stone-500 dark:border-stone-700 dark:text-stone-400">
             After payoff, taxes, insurance and HOA continue at about{' '}
             <span className="font-semibold text-stone-700 dark:text-stone-200">{formatCurrency(postPayoffMonthly)}/mo</span>
             {' '}at today&apos;s rates.

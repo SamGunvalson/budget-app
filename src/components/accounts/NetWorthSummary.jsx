@@ -18,7 +18,7 @@ const NetWorthChart = lazy(() => import('./NetWorthChart'));
 export default function NetWorthSummary({ netWorth = 0, projectedNetWorth = 0, totalAssets = 0, totalLiabilities = 0, isLoading = false, chartData = [], projectedChartData = [], chartLoading = false }) {
   if (isLoading) {
     return (
-      <div className="rounded-2xl border border-stone-200/60 bg-white p-8 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+      <div className="rounded-2xl border border-stone-200/60 bg-white p-8 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
         <div className="animate-pulse space-y-4">
           <div className="h-4 w-24 rounded bg-stone-200 dark:bg-stone-700" />
           <div className="h-8 w-40 rounded bg-stone-200 dark:bg-stone-700" />

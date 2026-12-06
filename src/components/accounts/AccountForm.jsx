@@ -227,7 +227,7 @@ export default function AccountForm({ accounts = [], onSubmit, onDelete, onClose
           className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-4 py-2.5 text-base text-stone-900 placeholder-stone-400 transition-colors focus:border-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-700/50 dark:text-stone-100 dark:placeholder-stone-500 dark:focus:bg-stone-700"
           placeholder="0.00"
         />
-        <p className="text-xs text-stone-400 dark:text-stone-500">
+        <p className="text-xs text-stone-400 dark:text-stone-400">
           {ACCOUNT_TYPES[type]?.group === 'liability'
             ? 'Enter the current balance owed (positive number).'
             : 'Enter your opening balance before any tracked transactions.'}
@@ -237,9 +237,9 @@ export default function AccountForm({ accounts = [], onSubmit, onDelete, onClose
 
       {/* Statement & payment — credit cards only; feeds the cashflow forecast */}
       {isCreditCard && (
-        <fieldset className="space-y-3 rounded-xl border border-stone-200/60 p-4 dark:border-stone-700/60">
+        <fieldset className="space-y-3 rounded-xl border border-stone-200/60 p-4 dark:border-stone-700">
           <legend className="px-1 text-sm font-medium text-stone-700 dark:text-stone-300">Statement &amp; payment</legend>
-          <p className="text-xs text-stone-400 dark:text-stone-500">
+          <p className="text-xs text-stone-400 dark:text-stone-400">
             Optional. Used by the Cashflow tab to show when this card&apos;s balance is paid
             from your bank account. Days past the end of a short month use its last day.
           </p>
@@ -322,7 +322,7 @@ export default function AccountForm({ accounts = [], onSubmit, onDelete, onClose
         <button
           type="submit"
           disabled={isSaving}
-          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none dark:shadow-amber-900/30 dark:hover:shadow-amber-900/30"
+          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none dark:shadow-none dark:hover:shadow-none dark:hover:shadow-amber-900/30"
         >
           {isSaving ? 'Saving…' : isEditing ? 'Update Account' : 'Add Account'}
         </button>

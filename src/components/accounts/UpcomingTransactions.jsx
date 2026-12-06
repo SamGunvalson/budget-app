@@ -33,7 +33,7 @@ function statusLabel(tx) {
 function statusClass(tx) {
   if (tx._synthetic === 'hypothetical') return 'font-semibold text-teal-600 dark:text-teal-400';
   if (tx._synthetic === 'settlement' || tx._replacedWith != null) return 'font-semibold text-violet-600 dark:text-violet-400';
-  return 'text-stone-400 dark:text-stone-500';
+  return 'text-stone-400 dark:text-stone-400';
 }
 
 const amountClass = (isIncome) => (isIncome
@@ -61,7 +61,7 @@ function TransactionRow({ tx, onViewTransaction, nested = false }) {
             ? tx.description || tx.payee || 'Unnamed'
             : tx.payee || tx.description || 'Unnamed'}
         </p>
-        <p className="truncate text-[11px] text-stone-400 dark:text-stone-500">
+        <p className="truncate text-[11px] text-stone-400 dark:text-stone-400">
           {!nested && formatShortDate(tx.transaction_date)}
           {tx.accounts?.name && (
             <span className={nested ? '' : 'ml-1.5'}>{nested ? '' : '· '}{maskAccountName(tx.accounts.name)}</span>
@@ -110,7 +110,7 @@ function GroupRow({ group, isExpanded, onToggle }) {
   return (
     <button type="button" aria-expanded={isExpanded} onClick={onToggle} className={ROW}>
       <svg
-        className={`h-3.5 w-3.5 shrink-0 text-stone-400 transition-transform dark:text-stone-500 ${isExpanded ? 'rotate-90' : ''}`}
+        className={`h-3.5 w-3.5 shrink-0 text-stone-400 transition-transform dark:text-stone-400 ${isExpanded ? 'rotate-90' : ''}`}
         fill="none"
         viewBox="0 0 24 24"
         strokeWidth={2.5}
@@ -134,7 +134,7 @@ function GroupRow({ group, isExpanded, onToggle }) {
             <span className="shrink-0 text-[10px] font-semibold text-violet-500 dark:text-violet-400" title="Recurring group">↻</span>
           )}
         </p>
-        <p className="truncate text-[11px] text-stone-400 dark:text-stone-500">
+        <p className="truncate text-[11px] text-stone-400 dark:text-stone-400">
           {formatShortDate(date)}
           {accountText && <span className="ml-1.5">· {accountText}</span>}
         </p>
@@ -144,7 +144,7 @@ function GroupRow({ group, isExpanded, onToggle }) {
         <p className={`text-sm font-bold tabular-nums ${allTransfers ? 'text-stone-700 dark:text-stone-200' : amountClass(isPositive)}`}>
           {allTransfers ? '' : isPositive ? '+' : '−'}{formatCurrency(Math.abs(net))}
         </p>
-        <p className="text-[10px] text-stone-400 dark:text-stone-500">
+        <p className="text-[10px] text-stone-400 dark:text-stone-400">
           {allTransfers ? 'transfer' : isMixedWithTransfers ? 'net after transfers' : hasProjected ? 'projected' : 'pending'}
         </p>
       </div>
@@ -204,7 +204,7 @@ export default function UpcomingTransactions({ transactions = [], templateLookup
     return (
       <div className="mt-6">
         {heading}
-        <p className="py-6 text-center text-sm text-stone-400 dark:text-stone-500">
+        <p className="py-6 text-center text-sm text-stone-400 dark:text-stone-400">
           No upcoming transactions found for selected accounts.
         </p>
       </div>
@@ -218,14 +218,14 @@ export default function UpcomingTransactions({ transactions = [], templateLookup
         {weeks.map((week) => (
           <div key={week.weekStart}>
             <p className="mb-1.5 text-xs font-semibold text-stone-500 dark:text-stone-400">{week.label}</p>
-            <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200/60 bg-white/60 shadow-sm dark:divide-stone-700/60 dark:border-stone-700/60 dark:bg-stone-800/60">
+            <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200/60 bg-white/60 shadow-sm dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800/60">
               {week.rows.map((row) => {
                 if (row.type === 'transaction') {
                   return <TransactionRow key={row.transaction.id} tx={row.transaction} onViewTransaction={onViewTransaction} />;
                 }
                 const isExpanded = expanded.has(row.groupKey);
                 return (
-                  <div key={row.groupKey} className="divide-y divide-stone-100 dark:divide-stone-700/60">
+                  <div key={row.groupKey} className="divide-y divide-stone-100 dark:divide-stone-700">
                     <GroupRow group={row} isExpanded={isExpanded} onToggle={() => toggle(row.groupKey)} />
                     {isExpanded && row.children.map((tx) => (
                       <TransactionRow key={tx.id} tx={tx} onViewTransaction={onViewTransaction} nested />

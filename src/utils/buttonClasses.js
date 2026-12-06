@@ -8,13 +8,13 @@ const BASE =
 
 const VARIANTS = {
   primary:
-    'bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50 hover:bg-amber-600 hover:shadow-lg focus-visible:ring-amber-500 dark:shadow-amber-900/30',
+    'bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50 hover:bg-amber-600 hover:shadow-lg focus-visible:ring-amber-500 dark:shadow-none dark:hover:shadow-none',
   secondary:
     'border border-stone-200 bg-white text-stone-700 shadow-sm hover:bg-stone-50 hover:shadow-md focus-visible:ring-amber-500 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700',
   ghost:
     'text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:ring-amber-500 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-stone-100',
   danger:
-    'bg-red-500 text-white shadow-md shadow-red-200/50 hover:bg-red-600 hover:shadow-lg focus-visible:ring-red-500 dark:shadow-red-900/30',
+    'bg-red-500 text-white shadow-md shadow-red-200/50 hover:bg-red-600 hover:shadow-lg focus-visible:ring-red-500 dark:shadow-none dark:hover:shadow-none',
 };
 
 const SIZES = {

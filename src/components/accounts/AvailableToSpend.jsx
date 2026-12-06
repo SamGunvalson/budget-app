@@ -72,7 +72,7 @@ export default function AvailableToSpend({ accounts = [], chartAccountIds = [], 
         {cards.map((c) => (
           <div
             key={c.id}
-            className="rounded-2xl border border-stone-200/60 bg-white px-4 py-3 shadow-sm dark:border-stone-700/60 dark:bg-stone-800"
+            className="rounded-2xl border border-stone-200/60 bg-white px-4 py-3 shadow-sm dark:border-stone-700 dark:bg-stone-800"
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="truncate text-sm font-semibold text-stone-700 dark:text-stone-200">{maskAccountName(c.name)}</p>

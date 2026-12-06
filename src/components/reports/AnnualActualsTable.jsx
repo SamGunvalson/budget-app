@@ -245,7 +245,7 @@ export default function AnnualActualsTable({ year: yearProp, asOf = null }) {
     return (
       <div className="space-y-4 animate-fade-in">
         {/* Table skeleton */}
-        <div className="h-96 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50" />
+        <div className="h-96 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none" />
       </div>
     );
   }
@@ -291,7 +291,7 @@ export default function AnnualActualsTable({ year: yearProp, asOf = null }) {
 
       {/* Empty state */}
       {!error && budgetableCategories.length === 0 && (
-        <div className="rounded-2xl border border-stone-200/60 bg-white p-12 text-center shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="rounded-2xl border border-stone-200/60 bg-white p-12 text-center shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <p className="text-stone-500 dark:text-stone-400">No categories found. Create categories first to view actuals.</p>
         </div>
       )}
@@ -299,7 +299,7 @@ export default function AnnualActualsTable({ year: yearProp, asOf = null }) {
       {/* Table */}
       {!error && budgetableCategories.length > 0 && (
         <div
-          className="overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50"
+          className="overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none"
           style={{ maxHeight: 'calc(100vh - 300px)' }}
         >
           <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: '970px' }}>
@@ -390,7 +390,7 @@ export default function AnnualActualsTable({ year: yearProp, asOf = null }) {
                       return (
                         <tr
                           key={cat.id}
-                          className="border-t border-stone-100 hover:bg-stone-50 dark:border-stone-700/50 dark:hover:bg-stone-700/20"
+                          className="border-t border-stone-100 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-700/20"
                         >
                           {/* Category name (sticky) */}
                           <td className="sticky left-0 z-10 bg-white px-2 py-1.5 dark:bg-stone-800">

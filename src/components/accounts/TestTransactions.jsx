@@ -19,8 +19,8 @@ function tomorrowISO() {
   return toDateString(d);
 }
 
-const inputCls = 'rounded-lg border border-stone-200/80 bg-stone-50/80 text-stone-800 placeholder-stone-400 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-200 dark:placeholder-stone-500';
-const selectCls = 'rounded-lg border border-stone-200/80 bg-stone-50/80 px-2 py-1.5 text-xs text-stone-700 dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-300';
+const inputCls = 'rounded-lg border border-stone-200/80 bg-stone-50/80 text-stone-800 placeholder-stone-400 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:placeholder-stone-500';
+const selectCls = 'rounded-lg border border-stone-200/80 bg-stone-50/80 px-2 py-1.5 text-xs text-stone-700 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300';
 
 function SettlementNote({ info, accountMap }) {
   if (!info) return null;
@@ -133,7 +133,7 @@ export default function TestTransactions({ accounts = [], items = [], onItemsCha
   return (
     <div className="space-y-4 pt-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-xs text-stone-400 dark:text-stone-500">
+        <p className="text-xs text-stone-400 dark:text-stone-400">
           Add purchases, income, or transfers to see where they leave you. Card charges are paid
           from the card&apos;s paying account when its statement comes due.
         </p>
@@ -164,7 +164,7 @@ export default function TestTransactions({ accounts = [], items = [], onItemsCha
             return (
               <div
                 key={item.id}
-                className={`rounded-xl border border-stone-200/60 bg-white/60 px-4 py-2.5 shadow-sm transition-opacity dark:border-stone-700/60 dark:bg-stone-800/60 ${on ? '' : 'opacity-50'}`}
+                className={`rounded-xl border border-stone-200/60 bg-white/60 px-4 py-2.5 shadow-sm transition-opacity dark:border-stone-700 dark:bg-stone-800/60 ${on ? '' : 'opacity-50'}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -266,7 +266,7 @@ export default function TestTransactions({ accounts = [], items = [], onItemsCha
                   </button>
                 </div>
                 {on && settlementInfo[item.id] && (
-                  <p className="mt-1.5 pl-6 text-[11px] text-stone-400 dark:text-stone-500">
+                  <p className="mt-1.5 pl-6 text-[11px] text-stone-400 dark:text-stone-400">
                     <SettlementNote info={settlementInfo[item.id]} accountMap={accountMap} />
                   </p>
                 )}
@@ -342,14 +342,14 @@ export default function TestTransactions({ accounts = [], items = [], onItemsCha
 
       {scenarios.length > 0 && (
         <div>
-          <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-stone-400 dark:text-stone-500">
+          <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-stone-400 dark:text-stone-400">
             Saved Scenarios
           </p>
           <div className="flex flex-wrap gap-2">
             {scenarios.map((s, i) => (
               <div
                 key={`${s.name}-${s.savedAt}`}
-                className="flex items-center gap-1.5 rounded-lg border border-stone-200/60 bg-stone-50/60 px-3 py-1.5 dark:border-stone-700/60 dark:bg-stone-800/40"
+                className="flex items-center gap-1.5 rounded-lg border border-stone-200/60 bg-stone-50/60 px-3 py-1.5 dark:border-stone-700 dark:bg-stone-800/40"
               >
                 <button
                   type="button"

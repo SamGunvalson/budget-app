@@ -17,7 +17,7 @@ import { flowGraph, reportPeriodKeys, txMonthKey } from '../../utils/reportAggre
 
 const money = (cents) => formatCurrency(cents, 'USD', { hideCents: true });
 const premasked = (dollars) => formatPreMaskedDollars(dollars, 'USD', { hideCents: true });
-const PANEL = 'animate-fade-in rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50';
+const PANEL = 'animate-fade-in rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none';
 
 /** Nodes that stand for one category and open its transactions. */
 const isCategoryNode = (node) => node.kind === 'category' || node.kind === 'credit' || node.kind === 'debit';
@@ -84,7 +84,7 @@ function FlowTooltip({ active, payload }) {
   const item = payload[0].payload?.payload ?? payload[0].payload;
   const label = item?.source && item?.target ? `${item.source.name} → ${item.target.name}` : item?.name;
   return (
-    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-sm shadow-lg dark:border-stone-700/60 dark:bg-stone-800">
+    <div className="rounded-xl border border-stone-200/60 bg-white px-4 py-3 text-sm shadow-lg dark:border-stone-700 dark:bg-stone-800">
       <p className="font-semibold text-stone-700 dark:text-stone-300">{label}</p>
       <p className="tabular-nums text-stone-700 dark:text-stone-300">{premasked(item?.value ?? payload[0].value)}</p>
     </div>
