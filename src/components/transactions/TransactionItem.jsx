@@ -141,7 +141,7 @@ function TransactionStatusBadges({
 /**
  * Inline editable cell — renders display text, switches to input on click.
  */
-function EditableCell({ value, onChange, type = 'text', className = '', options, displayValue }) {
+function EditableCell({ value, onChange, type = 'text', className = '', options, displayValue, title }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? '');
   const [prevValue, setPrevValue] = useState(value);
@@ -176,7 +176,7 @@ function EditableCell({ value, onChange, type = 'text', className = '', options,
       <span
         className={`cursor-text rounded px-1 -mx-1 transition-colors hover:bg-amber-50/60 dark:hover:bg-amber-900/20 ${className}`}
         onClick={(e) => { e.stopPropagation(); setEditing(true); }}
-        title="Click to edit"
+        title={title ? `${title}\n(click to edit)` : 'Click to edit'}
       >
         {displayValue ?? value ?? '—'}
       </span>
@@ -574,8 +574,13 @@ const TransactionItem = forwardRef(function TransactionItem({
         />
       </td>
 
-      {/* Date */}
-      <td className="px-4 py-3 text-sm text-stone-900 whitespace-nowrap dark:text-stone-100">
+      {/* Date — muted under a day header, but kept as the inline-edit target.
+          A pending date edit stays full-strength so it is easy to spot. */}
+      <td className={`px-4 py-3 whitespace-nowrap ${
+        showRowDate || pendingEdits?.transaction_date
+          ? 'text-sm text-stone-900 dark:text-stone-100'
+          : 'text-xs text-stone-500 dark:text-stone-400'
+      }`}>
         <EditableCell
           value={displayDate}
           type="date"
@@ -590,10 +595,14 @@ const TransactionItem = forwardRef(function TransactionItem({
           value={displayAccountId}
           type="select"
           options={accountOptions}
+          className="inline-flex max-w-full align-middle"
           displayValue={
             displayAccount ? (
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${getAccountBadgeColor(displayAccount.type)}`}>
-                {maskAccountName(displayAccount.name)}
+              <span
+                className={`inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${getAccountBadgeColor(displayAccount.type)}`}
+                title={maskAccountName(displayAccount.name)}
+              >
+                <span className="truncate">{maskAccountName(displayAccount.name)}</span>
               </span>
             ) : (
               <span className="text-xs text-stone-400">—</span>
@@ -620,14 +629,18 @@ const TransactionItem = forwardRef(function TransactionItem({
           value={displayCategoryId}
           type="select"
           options={categoryOptions}
+          className="inline-flex max-w-full align-middle"
           displayValue={
             displayCategory ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-700 dark:text-stone-300">
+              <span
+                className="inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-700 dark:text-stone-300"
+                title={displayCategory.name}
+              >
                 <span
-                  className="inline-block h-2 w-2 rounded-full"
+                  className="inline-block h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: displayCategory.color }}
                 />
-                {displayCategory.name}
+                <span className="truncate">{displayCategory.name}</span>
               </span>
             ) : (
               <span className="text-xs text-stone-400">—</span>
@@ -642,6 +655,8 @@ const TransactionItem = forwardRef(function TransactionItem({
         <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
           <EditableCell
             value={displayDesc}
+            title={displayDesc || undefined}
+            className="min-w-0 truncate"
             onChange={(val) => onCellEdit(transaction.id, 'description', val)}
           />
           <TransactionStatusBadges

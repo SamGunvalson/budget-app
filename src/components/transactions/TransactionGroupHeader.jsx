@@ -296,8 +296,10 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
 
         {/* Net amount */}
         <td className={`px-1 py-2 text-right text-sm font-semibold tabular-nums whitespace-nowrap ${amountColor}`}>
-          <span className="text-xs font-bold">{isPositive ? '+' : '−'}</span>
-          {formatCurrency(Math.abs(netAmount))}
+          <span className="inline-flex items-center gap-0.5 px-1">
+            <span>{isPositive ? '+' : '−'}</span>
+            <span>{formatCurrency(Math.abs(netAmount))}</span>
+          </span>
           {isMixedWithTransfers && (
             <div className="text-[10px] font-normal text-stone-400 dark:text-stone-400">after transfers</div>
           )}
@@ -337,22 +339,18 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
         />
       </td>
 
-      {/* Date */}
-      <td className="px-4 py-3 text-sm text-stone-900 whitespace-nowrap dark:text-stone-100">
-        {formatDate(date)}
-      </td>
-
-      {/* Account — blank for group */}
-      <td className="px-4 py-3" />
-
-      {/* Payee / Label with chevron — colSpan=3 covers payee+category+description columns */}
-      <td className="px-4 py-3" colSpan={3}>
-        <div className="flex items-center gap-2">
+      {/* Label block — spans date, account, payee, category and description
+          columns so it reads left-aligned like the mobile header: label line
+          with badges, date underneath. */}
+      <td className="px-4 py-2.5" colSpan={5}>
+        <div className="flex min-w-0 items-center gap-2">
           {/* Chevron */}
           <button
             type="button"
+            aria-expanded={isExpanded}
+            aria-label={isExpanded ? 'Collapse group' : 'Expand group'}
             onClick={(e) => { e.stopPropagation(); onToggleExpand(); }}
-            className="rounded p-0.5 transition-colors hover:bg-stone-200 dark:hover:bg-stone-600"
+            className="-ml-1 shrink-0 rounded p-0.5 transition-colors hover:bg-stone-200 dark:hover:bg-stone-600"
           >
             <svg
               className={`h-4 w-4 text-stone-500 transition-transform dark:text-stone-400 ${isExpanded ? 'rotate-90' : ''}`}
@@ -371,32 +369,41 @@ const TransactionGroupHeader = forwardRef(function TransactionGroupHeader({
               style={{ backgroundColor: categoryColor }}
             />
           )}
-          <span className="font-semibold text-stone-900 dark:text-stone-100">
+          <span className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
             {displayLabel}
           </span>
-          <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-medium text-stone-600 dark:bg-stone-700 dark:text-stone-400">
+          <span className="shrink-0 rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-medium text-stone-600 dark:bg-stone-700 dark:text-stone-400">
             {children.length} items
           </span>
           {isRecurringGroup && (
-            <span className="text-[10px] font-semibold text-violet-500 dark:text-violet-400" title="Recurring group">
+            <span className="shrink-0 text-[10px] font-semibold text-violet-500 dark:text-violet-400" title="Recurring group">
               ↻ Recurring
             </span>
           )}
           {statusBadges}
         </div>
+        {showRowDate && (
+          <time dateTime={date} className="mt-0.5 block pl-6 text-xs text-stone-500 dark:text-stone-400">
+            {formatDate(date)}
+          </time>
+        )}
       </td>
 
       {/* Net Amount */}
-      <td className={`px-4 py-3 text-right text-sm font-semibold whitespace-nowrap ${amountColor}`}>
-        <span className="text-xs font-bold">{isPositive ? '+' : '−'}</span>
-        {formatCurrency(Math.abs(netAmount))}
+      <td className={`px-4 py-2.5 text-right text-sm font-semibold tabular-nums whitespace-nowrap ${amountColor}`}>
+        <span className="inline-flex items-center gap-0.5">
+          <span className={`px-1 py-0.5 text-xs font-bold ${isPositive ? '' : 'text-stone-500 dark:text-stone-400'}`}>
+            {isPositive ? '+' : '−'}
+          </span>
+          <span>{formatCurrency(Math.abs(netAmount))}</span>
+        </span>
         {isMixedWithTransfers && (
           <div className="text-[10px] font-normal text-stone-400 dark:text-stone-400">after transfers</div>
         )}
       </td>
 
       {/* Actions — kebab menu */}
-      <td className="px-2 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+      <td className="px-2 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
         <GroupKebabMenu
           children={children}
           isNotPosted={isNotPosted}

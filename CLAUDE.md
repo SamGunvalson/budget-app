@@ -10,6 +10,11 @@ file so every AI tool reads the same rules. Do not duplicate them here.
 - `npm run verify` — lint + unit tests + production build. Run before calling work done.
 - `npm test` — fast unit tests only (no Docker or database needed).
 - A hook lints each `.js`/`.jsx` file as you edit it; fix what it reports immediately.
+- To check UI changes in the running app, sign in with the local dev account
+  created by `npm run seed:dev`. Its email and password are in
+  `docs/SETUP_GUIDE.md` → *Sample data for development*. You may use it without
+  asking, but only against a local dev server. If sign-in fails, the stack may
+  not be seeded yet: say so and don't guess other credentials.
 - Auth-service, self-host smoke, and RLS tests need Docker/PostgreSQL. Do not run
   them unless asked; say they were not run.
 

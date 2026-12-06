@@ -118,7 +118,8 @@ export default function TransactionList({
     observer.observe(list);
     return () => observer.disconnect();
   }, [hasRows]);
-  const groupByDate = isCompact && sortColumn === 'transaction_date';
+  // Day headers whenever the list is sorted by date, on both layouts.
+  const groupByDate = sortColumn === 'transaction_date';
   // Compact rows hide checkboxes until the user starts selecting.
   const showCheckbox = !isCompact || selecting || selectedIds.size > 0;
 
