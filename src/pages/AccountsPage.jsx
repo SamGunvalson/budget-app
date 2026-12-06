@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import AccountForm from '../components/accounts/AccountForm';
 import AccountList from '../components/accounts/AccountList';
 import NetWorthSummary from '../components/accounts/NetWorthSummary';
-// Phase 5: defer recharts-bound chart until Cashflow tab is opened.
 const CashflowChart = lazy(() => import('../components/accounts/CashflowChart'));
 const HomeTab = lazy(() => import('../components/home/HomeTab'));
 import AvailableToSpend from '../components/accounts/AvailableToSpend';
