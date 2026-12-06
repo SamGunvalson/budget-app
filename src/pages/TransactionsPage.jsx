@@ -50,6 +50,7 @@ import { getFavoriteAccountIds } from '../services/accounts';
 import useMonthYear from '../hooks/useMonthYear';
 import useSessionState from '../hooks/useSessionState';
 import usePageActions from '../hooks/usePageActions';
+import { accentToneClasses } from '../utils/buttonClasses';
 import { getPartnership, getPartnerEmail, getPartnerId } from '../services/partnerships';
 import { createSplitExpense, getSplitTransactionIds, getSplitByTransaction, deleteSplitExpense, computeShares } from '../services/splitExpenses';
 import { getCurrentUser } from '../services/backend';
@@ -72,6 +73,24 @@ import DataUnavailable from '../components/common/DataUnavailable';
 // TransactionsPage
 // ================================================
 const PENDING_REVIEW_FILTERS = { statusFilter: 'pending' };
+
+
+// Shared by the desktop header buttons and the mobile floating actions.
+function RecurringIcon({ className }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182M2.985 19.644l3.181-3.183" />
+    </svg>
+  );
+}
+
+function QuickIcon({ className }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+    </svg>
+  );
+}
 
 export default function TransactionsPage() {
   const { month, year, setMonthYear } = useMonthYear();
@@ -454,22 +473,15 @@ export default function TransactionsPage() {
       label: showRecurringPanel ? 'Hide recurring' : 'Show recurring',
       variant: 'icon',
       pressed: showRecurringPanel,
-      icon: (
-        <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182M2.985 19.644l3.181-3.183" />
-        </svg>
-      ),
+      icon: <RecurringIcon className="h-5 w-5" />,
       onSelect: () => setShowRecurringPanel((open) => !open),
     },
     {
       id: 'quick',
       label: 'Quick',
       variant: 'secondary',
-      icon: (
-        <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
-        </svg>
-      ),
+      tone: 'accent',
+      icon: <QuickIcon className="h-4 w-4" />,
       onSelect: openQuickModal,
     },
     {
@@ -780,27 +792,24 @@ export default function TransactionsPage() {
             <button
               type="button"
               title="Recurring"
+              aria-pressed={showRecurringPanel}
               onClick={() => setShowRecurringPanel((v) => !v)}
               className={`hidden items-center gap-2 rounded-xl border px-2.5 py-2 text-sm font-medium shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2 sm:flex sm:px-5 sm:py-2.5 ${
                 showRecurringPanel
-                  ? 'border-violet-300 bg-violet-500 text-white shadow-md shadow-violet-200/50'
+                  ? 'border-violet-300 bg-violet-500 text-white shadow-md shadow-violet-200/50 dark:shadow-none'
                   : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:shadow-md dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
               }`}
             >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182M2.985 19.644l3.181-3.183" />
-              </svg>
+              <RecurringIcon className="h-4 w-4" />
               <span className="hidden sm:inline">Recurring</span>
             </button>
             <button
               type="button"
               title="Quick"
               onClick={openQuickModal}
-              className="hidden items-center gap-2 rounded-xl border border-emerald-300 bg-white px-2.5 py-2 text-sm font-medium text-emerald-700 shadow-sm transition-all hover:bg-emerald-50 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 sm:flex sm:px-5 sm:py-2.5 dark:border-emerald-700 dark:bg-stone-800 dark:text-emerald-400 dark:hover:bg-stone-700"
+              className={`hidden items-center gap-2 rounded-xl border px-2.5 py-2 text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900 sm:flex sm:px-5 sm:py-2.5 ${accentToneClasses()}`}
             >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 2L3 6v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V6l-3-4H6zM3.8 6h16.4M16 10a4 4 0 1 1-8 0" />
-              </svg>
+              <QuickIcon className="h-4 w-4" />
               <span className="hidden sm:inline">Quick</span>
             </button>
             <button

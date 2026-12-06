@@ -22,6 +22,17 @@ const SIZES = {
   md: 'px-5 py-2.5 text-sm',
 };
 
+/**
+ * Subtle green tone for secondary page shortcuts (Transactions: Quick and
+ * Recurring). Shared by the desktop header and the mobile floating actions so
+ * both layouts match. `pressed` is the toggled-on state (e.g. panel open).
+ */
+export function accentToneClasses({ pressed = false } = {}) {
+  return pressed
+    ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-600 dark:bg-emerald-700 dark:text-white'
+    : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900';
+}
+
 export function buttonClasses({ variant = 'secondary', size = 'md', className = '' } = {}) {
   return `${BASE} ${VARIANTS[variant]} ${SIZES[size]} ${className}`.trim();
 }

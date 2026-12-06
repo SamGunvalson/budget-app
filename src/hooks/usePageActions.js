@@ -10,6 +10,7 @@ import { PageActionsContext, PageActionsRegistryContext } from '../contexts/page
  *   icon?: import('react').ReactNode,
  *   variant?: 'primary' | 'secondary' | 'icon',
  *   pressed?: boolean,
+ *   tone?: 'accent',
  *   onSelect: () => void,
  * }>} actions  Order is display order; put the primary action last.
  *
@@ -19,7 +20,7 @@ import { PageActionsContext, PageActionsRegistryContext } from '../contexts/page
 export default function usePageActions(actions) {
   const registry = useContext(PageActionsRegistryContext);
   const signature = actions
-    .map((a) => `${a.id}\u0000${a.label}\u0000${a.variant ?? ''}\u0000${a.pressed ?? ''}`)
+    .map((a) => `${a.id}\u0000${a.label}\u0000${a.variant ?? ''}\u0000${a.pressed ?? ''}\u0000${a.tone ?? ''}`)
     .join('\u0001');
 
   // Keep handlers current without re-publishing the descriptor list.
@@ -31,7 +32,7 @@ export default function usePageActions(actions) {
 
   const publish = useEffectEvent(() => {
     registry.setActions(
-      actions.map(({ id, label, icon, variant, pressed }) => ({ id, label, icon, variant, pressed })),
+      actions.map(({ id, label, icon, variant, pressed, tone }) => ({ id, label, icon, variant, pressed, tone })),
     );
   });
 

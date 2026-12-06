@@ -342,6 +342,12 @@ buttons:
 
 Sizes: `md` (default, `px-5 py-2.5`) and `sm` (`px-3.5 py-2`).
 
+**Accent shortcut:** the Transactions page Quick button uses
+`accentToneClasses()` from `buttonClasses.js` — a subtle green fill. The desktop
+header button and the mobile floating action (`usePageActions` with
+`tone: 'accent'`) share it and the lightning-bolt icon, so both layouts match.
+Recurring stays neutral, violet when its panel is open.
+
 **Gold budget rule:** a screen gets at most one gold button, plus the one in
 an open modal. Pages made of independent settings cards (Settings) use
 `secondary` for every card action. If two actions compete for gold, the less
