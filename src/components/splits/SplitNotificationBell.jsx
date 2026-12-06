@@ -88,7 +88,7 @@ export default function SplitNotificationBell({
           unseenCount === 0
             ? open
               ? 'bg-stone-100 text-stone-700 dark:bg-stone-700 dark:text-stone-200'
-              : 'text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:text-stone-500 dark:hover:bg-stone-700 dark:hover:text-stone-300'
+              : 'text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:text-stone-400 dark:hover:bg-stone-700 dark:hover:text-stone-300'
             : open
               ? 'bg-pink-100 text-pink-600 dark:bg-pink-900/30 dark:text-pink-400'
               : 'text-stone-500 hover:bg-stone-100 hover:text-stone-700 dark:text-stone-400 dark:hover:bg-stone-700 dark:hover:text-stone-200'
@@ -134,7 +134,7 @@ export default function SplitNotificationBell({
           ].join(' ')}
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-stone-200/60 px-4 py-3 dark:border-stone-700/60">
+          <div className="flex items-center justify-between border-b border-stone-200/60 px-4 py-3 dark:border-stone-700">
             <div>
               <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                 {hasUnseen ? 'New from partner' : 'Recent from partner'}
@@ -149,7 +149,7 @@ export default function SplitNotificationBell({
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close"
-              className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:text-stone-500 dark:hover:bg-stone-700 dark:hover:text-stone-300"
+              className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:text-stone-400 dark:hover:bg-stone-700 dark:hover:text-stone-300"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -173,7 +173,7 @@ export default function SplitNotificationBell({
                 <p className="text-sm text-stone-500 dark:text-stone-400">No partner expenses yet.</p>
               </div>
             ) : (
-              <ul className="divide-y divide-stone-100 dark:divide-stone-700/60">
+              <ul className="divide-y divide-stone-100 dark:divide-stone-700">
                 {displayItems.map((exp) => {
                   const iPaid = exp.paid_by_user_id === currentUserId;
                   return (
@@ -195,7 +195,7 @@ export default function SplitNotificationBell({
                           {exp.description}
                         </p>
                         <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs text-stone-400 dark:text-stone-500">
+                          <span className="text-xs text-stone-400 dark:text-stone-400">
                             {formatDate(exp.expense_date)}
                           </span>
                           {!exp.is_settlement && (
@@ -224,7 +224,7 @@ export default function SplitNotificationBell({
           </div>
 
           {/* Footer */}
-          <div className="border-t border-stone-100 px-4 py-3 dark:border-stone-700/60">
+          <div className="border-t border-stone-100 px-4 py-3 dark:border-stone-700">
             <button
               type="button"
               onClick={handleViewAll}

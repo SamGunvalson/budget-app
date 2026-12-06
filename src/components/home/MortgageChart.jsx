@@ -51,7 +51,7 @@ function ChartTooltip({ active, payload, view }) {
           ['Balance', row.balanceOrZero],
         ];
   return (
-    <div className="rounded-xl border border-stone-200/60 bg-white px-3.5 py-2.5 shadow-lg shadow-stone-900/10 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="rounded-xl border border-stone-200/60 bg-white px-3.5 py-2.5 shadow-lg shadow-stone-900/10 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500 dark:text-stone-400">
         {formatMonth(row.date)}
         {row.isFuture && <span className="ml-1.5 font-medium normal-case tracking-normal">· projected</span>}

@@ -35,7 +35,7 @@ export function MoneyInput({ id, value, onChange, placeholder = '0.00', ...rest 
 /** Bordered group of fields with a legend and optional content above them. */
 export function Fieldset({ legend, children, aside }) {
   return (
-    <fieldset className="space-y-4 rounded-xl border border-stone-200/60 p-4 dark:border-stone-700/60">
+    <fieldset className="space-y-4 rounded-xl border border-stone-200/60 p-4 dark:border-stone-700">
       <legend className="px-1 text-sm font-semibold text-stone-800 dark:text-stone-200">{legend}</legend>
       {aside}
       {children}

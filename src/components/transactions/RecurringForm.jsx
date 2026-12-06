@@ -290,13 +290,13 @@ export default function RecurringForm({
       {/* Expense / Income / Transfer toggle */}
       <div>
         <label className={labelClass}>Type</label>
-        <div className="inline-flex rounded-xl border border-stone-200/60 bg-white p-1 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+        <div className="inline-flex rounded-xl border border-stone-200/60 bg-white p-1 shadow-sm dark:border-stone-700 dark:bg-stone-800">
           <button
             type="button"
             onClick={() => setTxType('expense')}
             className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
               txType === 'expense'
-                ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50'
+                ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none'
                 : 'text-stone-600 hover:bg-stone-50 dark:text-stone-400 dark:hover:bg-stone-700'
             }`}
           >
@@ -307,7 +307,7 @@ export default function RecurringForm({
             onClick={() => setTxType('income')}
             className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
               txType === 'income'
-                ? 'bg-emerald-500 text-white shadow-md shadow-emerald-200/50'
+                ? 'bg-emerald-500 text-white shadow-md shadow-emerald-200/50 dark:shadow-none'
                 : 'text-stone-600 hover:bg-stone-50 dark:text-stone-400 dark:hover:bg-stone-700'
             }`}
           >
@@ -400,7 +400,7 @@ export default function RecurringForm({
         <div>
           <label className={labelClass}>
             {isTransfer ? 'Amount applied to account ($)' : 'Amount applied to linked account ($)'}
-            <span className="ml-1 text-xs font-normal text-stone-400 dark:text-stone-500">optional</span>
+            <span className="ml-1 text-xs font-normal text-stone-400 dark:text-stone-400">optional</span>
           </label>
           <AmountInput
             type="number"
@@ -462,7 +462,7 @@ export default function RecurringForm({
               <label className={labelClass}>
                 Linked
                 <span className="group relative ml-1 inline-flex cursor-default">
-                  <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                   </svg>
                   <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-56 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -488,7 +488,7 @@ export default function RecurringForm({
 
       {/* Pay the card's statement balance */}
       {toCard && (
-        <div className="flex items-start gap-3 rounded-xl border border-stone-200/60 bg-stone-50/50 px-4 py-3 dark:border-stone-700/40 dark:bg-stone-800/50">
+        <div className="flex items-start gap-3 rounded-xl border border-stone-200/60 bg-stone-50/50 px-4 py-3 dark:border-stone-700 dark:bg-stone-800/50">
           <label className={`relative mt-0.5 inline-flex items-center ${cardReady ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}>
             <input
               type="checkbox"
@@ -512,7 +512,7 @@ export default function RecurringForm({
       )}
 
       {/* Schedule section (collapsible) */}
-      <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700/40 dark:bg-stone-800/50">
+      <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700 dark:bg-stone-800/50">
         <button
           type="button"
           onClick={() => setScheduleOpen((v) => !v)}
@@ -530,7 +530,7 @@ export default function RecurringForm({
               </span>
             )}
             <svg
-              className={`h-4 w-4 shrink-0 text-stone-400 transition-transform dark:text-stone-500 ${scheduleOpen ? 'rotate-180' : ''}`}
+              className={`h-4 w-4 shrink-0 text-stone-400 transition-transform dark:text-stone-400 ${scheduleOpen ? 'rotate-180' : ''}`}
               fill="none"
               viewBox="0 0 24 24"
               strokeWidth={2}
@@ -670,7 +670,7 @@ export default function RecurringForm({
             <div className="flex items-center gap-1.5">
               <span className="text-sm font-medium text-stone-700 dark:text-stone-300">Auto-post on due date</span>
               <span className="group relative inline-flex cursor-default">
-                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                 </svg>
                 <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-56 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -684,7 +684,7 @@ export default function RecurringForm({
 
       {/* Split expense configuration — hidden for transfers */}
       {!isTransfer && (
-        <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700/40 dark:bg-stone-800/50">
+        <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 p-4 dark:border-stone-700 dark:bg-stone-800/50">
           <p className="mb-3 text-sm font-semibold text-stone-800 dark:text-stone-200">Split Expense</p>
 
           {!partnership ? (
@@ -697,7 +697,7 @@ export default function RecurringForm({
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-medium text-stone-700 dark:text-stone-300">Split with partner</span>
                 <span className="group relative inline-flex cursor-default">
-                  <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                   </svg>
                   <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-56 -translate-x-1/2 rounded-lg bg-stone-800 px-3 py-2 text-xs font-normal text-stone-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-stone-700">
@@ -730,7 +730,7 @@ export default function RecurringForm({
                   {/* Who pays */}
                   <div>
                     <label className={labelClass}>Who pays?</label>
-                    <div className="inline-flex rounded-xl border border-stone-200/60 bg-white p-1 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+                    <div className="inline-flex rounded-xl border border-stone-200/60 bg-white p-1 shadow-sm dark:border-stone-700 dark:bg-stone-800">
                       <button
                         type="button"
                         onClick={() => setSplitPayer('me')}
@@ -759,7 +759,7 @@ export default function RecurringForm({
                   {/* Split method */}
                   <div>
                     <label className={labelClass}>Split</label>
-                    <div className="inline-flex rounded-xl border border-stone-200/60 bg-white p-1 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+                    <div className="inline-flex rounded-xl border border-stone-200/60 bg-white p-1 shadow-sm dark:border-stone-700 dark:bg-stone-800">
                       <button
                         type="button"
                         onClick={() => setSplitMethod('equal')}

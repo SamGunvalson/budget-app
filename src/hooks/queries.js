@@ -44,6 +44,7 @@ import {
 } from "../services/offlineAware";
 import { getPartnership, getPartnerEmail, getPartnerId } from "../services/partnerships";
 import { computeBalance, getSplitExpenses } from "../services/splitExpenses";
+import { getRecurringTemplates } from "../services/recurring";
 
 // ── Transactions ──────────────────────────────────────────────────────────
 
@@ -161,6 +162,19 @@ export function useAccountBalanceHistory(opts, { enabled = true } = {}) {
     ],
     queryFn: () => getAccountBalanceHistoryOffline(opts),
     enabled: enabled && Array.isArray(accountIds) && accountIds.length > 0,
+  });
+}
+
+/**
+ * Active recurring templates (parents with nested `children`). Not
+ * Dexie-mirrored for reads, so it calls the service directly; the bridge
+ * still invalidates it when `recurring_templates` changes. Natural empty: `[]`.
+ */
+export function useRecurringTemplates({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["recurring_templates", "list"],
+    queryFn: getRecurringTemplates,
+    enabled,
   });
 }
 

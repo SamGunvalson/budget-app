@@ -93,7 +93,7 @@ export default function PartnerSetup({ onPartnershipCreated }) {
   return (
     <div className="space-y-6">
       {/* Invite form */}
-      <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+      <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
         <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100 mb-1">
           Invite Your Partner
         </h2>
@@ -124,7 +124,7 @@ export default function PartnerSetup({ onPartnershipCreated }) {
           <button
             type="submit"
             disabled={loading}
-            className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-500/20 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-500/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-500/20 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-500/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? 'Sending…' : 'Send Invite'}
           </button>
@@ -133,7 +133,7 @@ export default function PartnerSetup({ onPartnershipCreated }) {
 
       {/* Sent invites */}
       {sentInvites.length > 0 && (
-        <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100 mb-4">
             Sent Invites
           </h2>
@@ -147,7 +147,7 @@ export default function PartnerSetup({ onPartnershipCreated }) {
                   <p className="text-sm font-medium text-stone-700 dark:text-stone-300">
                     {invite.invited_email}
                   </p>
-                  <p className="text-xs text-stone-400 dark:text-stone-500">Pending acceptance</p>
+                  <p className="text-xs text-stone-400 dark:text-stone-400">Pending acceptance</p>
                 </div>
                 <button
                   onClick={() => handleCancel(invite.id)}
@@ -164,7 +164,7 @@ export default function PartnerSetup({ onPartnershipCreated }) {
 
       {/* Incoming invites */}
       {pendingInvites.length > 0 && (
-        <div className="rounded-2xl border border-amber-200/60 bg-amber-50/50 p-6 shadow-md shadow-stone-200/30 dark:border-amber-800/40 dark:bg-amber-950/20 dark:shadow-stone-900/50">
+        <div className="rounded-2xl border border-amber-200/60 bg-amber-50/50 p-6 shadow-md shadow-stone-200/30 dark:border-amber-800/40 dark:bg-amber-950/20 dark:shadow-none">
           <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100 mb-4">
             Partnership Invites
           </h2>
@@ -178,7 +178,7 @@ export default function PartnerSetup({ onPartnershipCreated }) {
                   <p className="text-sm font-medium text-stone-700 dark:text-stone-300">
                     Partner invite received
                   </p>
-                  <p className="text-xs text-stone-400 dark:text-stone-500">
+                  <p className="text-xs text-stone-400 dark:text-stone-400">
                     {new Date(invite.created_at).toLocaleDateString()}
                   </p>
                 </div>
@@ -207,7 +207,7 @@ export default function PartnerSetup({ onPartnershipCreated }) {
       {/* Empty state */}
       {pendingInvites.length === 0 && sentInvites.length === 0 && (
         <div className="rounded-2xl border border-dashed border-stone-300 bg-white/60 px-6 py-10 text-center dark:border-stone-700 dark:bg-stone-800/40">
-          <svg className="mx-auto h-10 w-10 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor">
+          <svg className="mx-auto h-10 w-10 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
           </svg>
           <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">

@@ -133,7 +133,7 @@ Safe mode masks financial values for screenshots/screensharing. It hooks into `f
 - Text on gold (`bg-amber-500`) is `text-stone-950`, never `text-white`. No gradient buttons.
 - Page roots use `app-bg min-h-screen`. Page H1s use `font-display font-medium` (bundled Newsreader serif); do not use the serif for body text.
 - Page titles go through `PageHeader` (eyebrow + serif title). Buttons use `Button` / `buttonClasses()`: at most one gold `primary` per screen; the selected segment in a segmented control is ink, not gold.
-- Use `border-stone-200/60` (translucent) for borders — not solid grays.
+- Borders: `border-stone-200/60` (translucent) in light mode; solid `dark:border-stone-700` in dark mode (translucent dark borders vanish against the dark page).
 
 ### File naming
 

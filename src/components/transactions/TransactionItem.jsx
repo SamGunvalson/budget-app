@@ -36,7 +36,7 @@ function TransactionStatusBadges({
       <>
         {isProjected && (
           <span title="Projected" className="inline-flex shrink-0 items-center">
-            <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <svg className="h-3.5 w-3.5 text-stone-400 dark:text-stone-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </span>
@@ -141,7 +141,7 @@ function TransactionStatusBadges({
 /**
  * Inline editable cell — renders display text, switches to input on click.
  */
-function EditableCell({ value, onChange, type = 'text', className = '', options, displayValue }) {
+function EditableCell({ value, onChange, type = 'text', className = '', options, displayValue, title }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? '');
   const [prevValue, setPrevValue] = useState(value);
@@ -176,7 +176,7 @@ function EditableCell({ value, onChange, type = 'text', className = '', options,
       <span
         className={`cursor-text rounded px-1 -mx-1 transition-colors hover:bg-amber-50/60 dark:hover:bg-amber-900/20 ${className}`}
         onClick={(e) => { e.stopPropagation(); setEditing(true); }}
-        title="Click to edit"
+        title={title ? `${title}\n(click to edit)` : 'Click to edit'}
       >
         {displayValue ?? value ?? '—'}
       </span>
@@ -469,7 +469,7 @@ const TransactionItem = forwardRef(function TransactionItem({
       <tr
         ref={ref}
         {...rest}
-        className={`border-b border-stone-200/60 transition-colors dark:border-stone-700/50 ${
+        className={`border-b border-stone-200/60 transition-colors dark:border-stone-700 ${
           isGroupChild ? 'border-l-2 border-l-violet-300 bg-violet-50/20 dark:border-l-violet-700 dark:bg-violet-900/10' : ''
         } ${
           isSelected ? 'bg-amber-50/60 dark:bg-amber-900/20'
@@ -554,7 +554,7 @@ const TransactionItem = forwardRef(function TransactionItem({
     <tr
       ref={ref}
       {...rest}
-      className={`group border-b border-stone-100 transition-colors cursor-pointer dark:border-stone-700/50 ${
+      className={`group border-b border-stone-100 transition-colors cursor-pointer dark:border-stone-700 ${
         isGroupChild ? 'border-l-2 border-l-violet-300 bg-violet-50/20 dark:border-l-violet-700 dark:bg-violet-900/10' : ''
       } ${
         isSelected ? 'bg-amber-50/50 dark:bg-amber-900/20'
@@ -574,8 +574,13 @@ const TransactionItem = forwardRef(function TransactionItem({
         />
       </td>
 
-      {/* Date */}
-      <td className="px-4 py-3 text-sm text-stone-900 whitespace-nowrap dark:text-stone-100">
+      {/* Date — muted under a day header, but kept as the inline-edit target.
+          A pending date edit stays full-strength so it is easy to spot. */}
+      <td className={`px-4 py-3 whitespace-nowrap ${
+        showRowDate || pendingEdits?.transaction_date
+          ? 'text-sm text-stone-900 dark:text-stone-100'
+          : 'text-xs text-stone-500 dark:text-stone-400'
+      }`}>
         <EditableCell
           value={displayDate}
           type="date"
@@ -590,10 +595,14 @@ const TransactionItem = forwardRef(function TransactionItem({
           value={displayAccountId}
           type="select"
           options={accountOptions}
+          className="inline-flex max-w-full align-middle"
           displayValue={
             displayAccount ? (
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${getAccountBadgeColor(displayAccount.type)}`}>
-                {maskAccountName(displayAccount.name)}
+              <span
+                className={`inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${getAccountBadgeColor(displayAccount.type)}`}
+                title={maskAccountName(displayAccount.name)}
+              >
+                <span className="truncate">{maskAccountName(displayAccount.name)}</span>
               </span>
             ) : (
               <span className="text-xs text-stone-400">—</span>
@@ -620,14 +629,18 @@ const TransactionItem = forwardRef(function TransactionItem({
           value={displayCategoryId}
           type="select"
           options={categoryOptions}
+          className="inline-flex max-w-full align-middle"
           displayValue={
             displayCategory ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-700 dark:text-stone-300">
+              <span
+                className="inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-700 dark:text-stone-300"
+                title={displayCategory.name}
+              >
                 <span
-                  className="inline-block h-2 w-2 rounded-full"
+                  className="inline-block h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: displayCategory.color }}
                 />
-                {displayCategory.name}
+                <span className="truncate">{displayCategory.name}</span>
               </span>
             ) : (
               <span className="text-xs text-stone-400">—</span>
@@ -642,6 +655,8 @@ const TransactionItem = forwardRef(function TransactionItem({
         <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
           <EditableCell
             value={displayDesc}
+            title={displayDesc || undefined}
+            className="min-w-0 truncate"
             onChange={(val) => onCellEdit(transaction.id, 'description', val)}
           />
           <TransactionStatusBadges

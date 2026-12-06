@@ -66,7 +66,7 @@ export default function ServerSetupPage({ serverState, onConfigured }) {
           <BrandMark className="h-8 w-8" />
           Budget App
         </div>
-        <div className="w-full rounded-2xl border border-stone-200/60 bg-white p-6 shadow-xl shadow-stone-200/50 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+        <div className="w-full rounded-2xl border border-stone-200/60 bg-white p-6 shadow-xl shadow-stone-200/50 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
           <div className="mb-5">
             <h1 className="font-display text-3xl font-medium tracking-tight text-stone-900 dark:text-stone-100">Connect to your server</h1>
             <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
@@ -125,7 +125,7 @@ export default function ServerSetupPage({ serverState, onConfigured }) {
               <button
                 type="submit"
                 disabled={isTesting || isSaving}
-                className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none dark:shadow-amber-900/30"
+                className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none dark:shadow-none"
               >
                 {isSaving ? 'Saving…' : 'Save and continue'}
               </button>

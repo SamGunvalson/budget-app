@@ -8,7 +8,7 @@
 export default function IncludePendingToggle({ checked, onChange }) {
   return (
     <label
-      className="inline-flex cursor-pointer select-none items-center gap-2 rounded-xl border border-stone-200/60 bg-white px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-400"
+      className="inline-flex cursor-pointer select-none items-center gap-2 rounded-xl border border-stone-200/60 bg-white px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm dark:border-stone-700 dark:bg-stone-800 dark:text-stone-400"
       title="Include projected, pending, and future-dated transactions in report totals"
     >
       <span>Include upcoming</span>

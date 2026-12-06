@@ -17,7 +17,7 @@ function ProtectedRoute({ children, serverReady = true }) {
   if (isChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center app-bg">
-        <div role="status" className="flex items-center gap-3 rounded-xl border border-stone-200/60 bg-white px-6 py-3 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+        <div role="status" className="flex items-center gap-3 rounded-xl border border-stone-200/60 bg-white px-6 py-3 shadow-sm dark:border-stone-700 dark:bg-stone-800">
           <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
           <span className="text-sm font-medium text-stone-700 dark:text-stone-300">Checking your session…</span>
         </div>

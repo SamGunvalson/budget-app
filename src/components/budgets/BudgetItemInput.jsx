@@ -104,7 +104,7 @@ export default function BudgetItemInput({ category, plannedAmount, actual = null
 
         {/* Dollar input */}
         <div className="relative w-28 flex-shrink-0 sm:w-32">
-        <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-sm text-stone-400 dark:text-stone-500">
+        <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-sm text-stone-400 dark:text-stone-400">
           $
         </span>
         <AmountInput

@@ -140,7 +140,7 @@ export default function TransactionFilters({
             onClick={() => setFiltersOpen((v) => !v)}
             className={`relative flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 ${
               filtersOpen
-                ? 'border-amber-300 bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50'
+                ? 'border-amber-300 bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none'
                 : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:shadow-md dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
             }`}
           >
@@ -262,12 +262,12 @@ export default function TransactionFilters({
 
       {/* Row 3: Advanced filters (collapsible) */}
       {showAdvanced && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-stone-200/60 bg-stone-50/30 p-3 dark:border-stone-700/60 dark:bg-stone-700/20">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-stone-200/60 bg-stone-50/30 p-3 dark:border-stone-700 dark:bg-stone-700/20">
           {/* Exact amount search */}
           <div className="flex items-center gap-2">
             <label className="text-xs font-medium text-stone-500 dark:text-stone-400">Amount</label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-stone-400 dark:text-stone-500">$</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-stone-400 dark:text-stone-400">$</span>
               <input
                 type="number"
                 step="0.01"
@@ -288,7 +288,7 @@ export default function TransactionFilters({
               onChange={(e) => onFiltersChange({ ...filters, dateStart: e.target.value })}
               className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 transition-colors focus:border-transparent focus:outline-none focus:ring-2 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-700/50 dark:text-stone-100 dark:focus:bg-stone-700"
             />
-            <span className="text-xs text-stone-400 dark:text-stone-500">to</span>
+            <span className="text-xs text-stone-400 dark:text-stone-400">to</span>
             <input
               type="date"
               value={filters.dateEnd || ''}

@@ -172,10 +172,10 @@ export default function AccountMatcher({ mappedRows, accounts, onConfirm, onBack
       </div>
 
       {/* Account mapping table */}
-      <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700/60">
+      <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700">
         <table className="min-w-full text-sm">
           <thead>
-            <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700/60 dark:bg-stone-700/30">
+            <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700 dark:bg-stone-700/30">
               <th className="px-4 py-3 text-left font-medium text-stone-600 dark:text-stone-400">CSV Account Name</th>
               <th className="px-4 py-3 text-left font-medium text-stone-600 dark:text-stone-400">Rows</th>
               <th className="px-4 py-3 text-left font-medium text-stone-600 dark:text-stone-400">Mapped To</th>
@@ -191,7 +191,7 @@ export default function AccountMatcher({ mappedRows, accounts, onConfirm, onBack
               return (
                 <tr
                   key={csvName}
-                  className={`border-b border-stone-100 dark:border-stone-700/60 ${isMatched ? '' : 'bg-amber-50/30 dark:bg-amber-900/10'}`}
+                  className={`border-b border-stone-100 dark:border-stone-700 ${isMatched ? '' : 'bg-amber-50/30 dark:bg-amber-900/10'}`}
                 >
                   <td className="px-4 py-3 font-medium text-stone-900 dark:text-stone-100">{csvName}</td>
                   <td className="px-4 py-3 text-stone-500 dark:text-stone-400">{rowCountByName[csvName] || 0}</td>
@@ -300,7 +300,7 @@ export default function AccountMatcher({ mappedRows, accounts, onConfirm, onBack
           type="button"
           onClick={handleConfirm}
           disabled={!canConfirm}
-          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
         >
           {canConfirm
             ? 'Continue to Category Matching'

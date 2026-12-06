@@ -93,7 +93,7 @@ export default function CashflowSummary({ summary, hasItems, unsetCards = [], on
                     value={cushionInput}
                     onChange={(e) => setCushionInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') saveCushion(); if (e.key === 'Escape') setEditingCushion(false); }}
-                    className="w-24 rounded-lg border border-stone-200/80 bg-white px-2 py-1 text-right text-sm text-stone-800 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-200"
+                    className="w-24 rounded-lg border border-stone-200/80 bg-white px-2 py-1 text-right text-sm text-stone-800 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
                   />
                   <button type="button" onClick={saveCushion} className="rounded-md bg-amber-500 px-2 py-1 text-xs font-semibold text-stone-950 hover:bg-amber-600">Save</button>
                 </span>
@@ -117,7 +117,7 @@ export default function CashflowSummary({ summary, hasItems, unsetCards = [], on
       </div>
 
       {unsetCards.length > 0 && (
-        <p className={`mt-3 border-t pt-3 text-xs ${ok ? 'border-white/15 text-[#daeadc]' : 'border-stone-200/60 text-stone-500 dark:border-stone-700/60 dark:text-stone-400'}`}>
+        <p className={`mt-3 border-t pt-3 text-xs ${ok ? 'border-white/15 text-[#daeadc]' : 'border-stone-200/60 text-stone-500 dark:border-stone-700 dark:text-stone-400'}`}>
           {unsetCards.length === 1
             ? `${maskAccountName(unsetCards[0].name)} has no statement cycle, so its charges aren't paid from cash in this forecast.`
             : `${unsetCards.length} cards have no statement cycle, so their charges aren't paid from cash in this forecast.`}{' '}

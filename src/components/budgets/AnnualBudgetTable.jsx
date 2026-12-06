@@ -58,7 +58,7 @@ function AnnualBudgetCards({ typeOrder, visibleGrouped, monthData, isSaving, onM
   const yearExpenses = MONTHS.reduce((sum, m) => sum + getMonthExpenses(m), 0);
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-800">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500 dark:text-stone-400">Planned income</p>
           <p className="mt-1 text-lg font-bold text-stone-900 dark:text-stone-100">{money(yearIncome)}</p>
@@ -80,7 +80,7 @@ function AnnualBudgetCards({ typeOrder, visibleGrouped, monthData, isSaving, onM
               {cats.map((cat) => {
                 const total = MONTHS.reduce((sum, m) => sum + (monthData[m]?.allocations[cat.id] || 0), 0);
                 return (
-                  <div key={cat.id} className="rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+                  <div key={cat.id} className="rounded-2xl border border-stone-200/60 bg-white p-4 shadow-sm dark:border-stone-700 dark:bg-stone-800">
                     <div className="mb-3 flex items-center gap-3">
                       <CategoryWell category={cat} className="h-8 w-8 text-xs" />
                       <p className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-900 dark:text-stone-100">{categoryLabel(cat)}</p>
@@ -150,7 +150,7 @@ function SortableCategoryRow({ cat, months, monthData, isSaving, isEditMode, onC
     <tr
       ref={setNodeRef}
       style={style}
-      className="border-t border-stone-100 hover:bg-amber-50/30 dark:border-stone-700/50 dark:hover:bg-amber-900/10"
+      className="border-t border-stone-100 hover:bg-amber-50/30 dark:border-stone-700 dark:hover:bg-amber-900/10"
     >
       {/* Category name (sticky) */}
       <td className="sticky left-0 z-10 bg-white px-2 py-1 dark:bg-stone-800">
@@ -784,7 +784,7 @@ export default function AnnualBudgetTable() {
           onClick={() => setIsEditMode((prev) => !prev)}
           className={`hidden sm:flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 ${
             isEditMode
-              ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50 hover:bg-amber-600 dark:shadow-amber-900/30'
+              ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50 hover:bg-amber-600 dark:shadow-none'
               : 'border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:shadow-md dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
           }`}
         >
@@ -848,7 +848,7 @@ export default function AnnualBudgetTable() {
         />
       ) : (
       /* Scrollable table with sticky header */
-      <div className="overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50" style={{ maxHeight: 'calc(100vh - 260px)' }}>
+      <div className="overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none" style={{ maxHeight: 'calc(100vh - 260px)' }}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -969,7 +969,7 @@ export default function AnnualBudgetTable() {
           type="button"
           onClick={handleSaveAll}
           disabled={isSaving}
-          className="rounded-xl bg-amber-500 px-8 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-xl bg-amber-500 px-8 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSaving ? 'Saving all months...' : 'Save All Months'}
         </button>
@@ -978,7 +978,7 @@ export default function AnnualBudgetTable() {
       {/* Copy from prior year confirmation modal */}
       {showCopyModal && (
         <div data-modal-open="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+          <div className="w-full max-w-md rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">
                 Copy Budget from {year - 1}
@@ -1029,7 +1029,7 @@ export default function AnnualBudgetTable() {
                 type="button"
                 onClick={handleCopyFromPriorYear}
                 disabled={isCopying}
-                className="flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:opacity-60"
+                className="flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:opacity-60"
               >
                 {isCopying && (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
@@ -1047,7 +1047,7 @@ export default function AnnualBudgetTable() {
         const mobileMonthName = mobileEditCell.month ? SHORT_MONTHS[mobileEditCell.month - 1] : '';
         return (
           <div data-modal-open="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-            <div className="w-full max-w-sm rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl dark:border-stone-700/60 dark:bg-stone-800">
+            <div className="w-full max-w-sm rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl dark:border-stone-700 dark:bg-stone-800">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
                   {mobileCat?.name} — {mobileMonthName}
@@ -1063,7 +1063,7 @@ export default function AnnualBudgetTable() {
                 </button>
               </div>
               <div className="relative mb-5">
-                <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-stone-400 dark:text-stone-500">$</span>
+                <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-stone-400 dark:text-stone-400">$</span>
                 <AmountInput
                   type="number"
                   step="0.01"
@@ -1104,7 +1104,7 @@ export default function AnnualBudgetTable() {
       {/* Bulk fill modal */}
       {bulkFillCell.open && (
         <div data-modal-open="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+          <div className="w-full max-w-sm rounded-2xl border border-stone-200/60 bg-white p-6 shadow-2xl shadow-stone-900/10 dark:border-stone-700 dark:bg-stone-800 dark:shadow-stone-900/50">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: bulkFillCell.categoryColor }} />
@@ -1127,7 +1127,7 @@ export default function AnnualBudgetTable() {
               <span className="font-semibold text-stone-700 dark:text-stone-300">{year}</span>.
             </p>
             <div className="relative mb-4">
-              <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-stone-400 dark:text-stone-500">$</span>
+              <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-stone-400 dark:text-stone-400">$</span>
               <AmountInput
                 type="number"
                 step="0.01"
@@ -1174,7 +1174,7 @@ export default function AnnualBudgetTable() {
                         className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                           sameSet(p.months)
                             ? 'border-stone-800 bg-stone-800 text-white dark:border-stone-200 dark:bg-stone-200 dark:text-stone-900'
-                            : 'border-stone-200/60 text-stone-600 hover:bg-stone-100 dark:border-stone-700/60 dark:text-stone-300 dark:hover:bg-stone-700'
+                            : 'border-stone-200/60 text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-700'
                         }`}
                       >
                         {p.label}
@@ -1196,7 +1196,7 @@ export default function AnnualBudgetTable() {
                           className={`flex min-h-11 flex-col items-center justify-center rounded-lg border px-1 py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                             on
                               ? 'border-amber-500 bg-amber-500/15 text-stone-900 dark:text-stone-100'
-                              : 'border-stone-200/60 text-stone-500 hover:bg-stone-100 dark:border-stone-700/60 dark:text-stone-400 dark:hover:bg-stone-700'
+                              : 'border-stone-200/60 text-stone-500 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-400 dark:hover:bg-stone-700'
                           }`}
                         >
                           <span className="text-xs font-semibold">{SHORT_MONTHS[m - 1]}</span>

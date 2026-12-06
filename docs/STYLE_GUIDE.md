@@ -139,7 +139,7 @@ Existing categories keep the colors they have.
 - **Page Background**: `app-bg` (paper color with a faint forest glow at the
   top; switches with dark mode by itself)
 - **Card Background**: `bg-white` (or `bg-panel` in new code)
-- **Borders**: `border-stone-200/60` (translucent for softer look)
+- **Borders**: `border-stone-200/60` (translucent) in light mode; solid `dark:border-stone-700` in dark mode — translucent dark borders sit at ~1.2:1 against the card and make edges look fuzzy
 - **Text Primary**: `text-stone-900`
 - **Text Secondary**: `text-stone-600`
 - **Text Tertiary**: `text-stone-500`
@@ -341,6 +341,12 @@ buttons:
 | `danger` | Red fill, white text | Destructive confirms (Delete) |
 
 Sizes: `md` (default, `px-5 py-2.5`) and `sm` (`px-3.5 py-2`).
+
+**Accent shortcut:** the Transactions page Quick button uses
+`accentToneClasses()` from `buttonClasses.js` — a subtle green fill. The desktop
+header button and the mobile floating action (`usePageActions` with
+`tone: 'accent'`) share it and the lightning-bolt icon, so both layouts match.
+Recurring stays neutral, violet when its panel is open.
 
 **Gold budget rule:** a screen gets at most one gold button, plus the one in
 an open modal. Pages made of independent settings cards (Settings) use
@@ -920,7 +926,7 @@ Use the design patterns from STYLE_GUIDE.md:
 - Spacing: Balanced layout with p-6 for cards, space-y-4 for form fields
 - Cards: rounded-2xl, border-stone-200/60, shadow-md, hover:-translate-y-1
 - Inputs: rounded-xl, bg-stone-50/50, focus:ring-amber-500
-- Buttons: rounded-xl, shadow-md shadow-amber-200/50, active:scale-[0.98]
+- Buttons: rounded-xl, shadow-md shadow-amber-200/50 (light only; `dark:shadow-none` — colored glows look blurry on dark), active:scale-[0.98]
 - Animations: animate-fade-in-up on content sections
 
 Use Tailwind CSS. Reference existing components in src/components/
@@ -959,8 +965,8 @@ When adding `dark:` variants, follow this mapping consistently:
 | `text-stone-700`                                             | `dark:text-stone-300`                                               |
 | `text-stone-600`                                             | `dark:text-stone-300` or `dark:text-stone-400`                      |
 | `text-stone-500`                                             | `dark:text-stone-400`                                               |
-| `text-stone-400`                                             | `dark:text-stone-500`                                               |
-| `border-stone-200/60`                                        | `dark:border-stone-700/60`                                          |
+| `text-stone-400`                                             | `dark:text-stone-400`                                               |
+| `border-stone-200/60`                                        | `dark:border-stone-700`                                             |
 | `border-stone-200`                                           | `dark:border-stone-700`                                             |
 | `border-stone-300`                                           | `dark:border-stone-600`                                             |
 | `shadow-stone-200/30`                                        | `dark:shadow-stone-900/50`                                          |
@@ -982,10 +988,10 @@ When adding `dark:` variants, follow this mapping consistently:
 
 ### Quick Dark Mode Checklist
 
-- [ ] Card / container: `dark:bg-stone-800 dark:border-stone-700/60 dark:shadow-stone-900/50`
+- [ ] Card / container: `dark:bg-stone-800 dark:border-stone-700 dark:shadow-none` (keep `dark:shadow-stone-900/50` only on floating layers: modals, tooltips)
 - [ ] Title text: `dark:text-stone-100`
 - [ ] Body text: `dark:text-stone-300`
-- [ ] Subtle text: `dark:text-stone-400` or `dark:text-stone-500`
+- [ ] Subtle text: `dark:text-stone-400` (never `stone-500` in dark: 2.8:1 on cards)
 - [ ] Input: `dark:border-stone-600 dark:bg-stone-700/50 dark:text-stone-100`
 - [ ] Buttons (secondary): `dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300`
 - [ ] Error/warning/success alerts include dark variants

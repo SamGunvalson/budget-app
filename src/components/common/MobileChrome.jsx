@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import PAGE_REGISTRY from '../../constants/pages';
 import useLayoutMode from '../../hooks/useLayoutMode';
 import { usePageActionList } from '../../hooks/usePageActions';
+import { accentToneClasses } from '../../utils/buttonClasses';
 
 const TAB_PAGES = PAGE_REGISTRY.filter((p) => p.showInNav && p.tabActive);
 
@@ -49,9 +50,11 @@ function ActionButton({ action, onSelect }) {
       </button>
     );
   }
-  const tone = action.pressed
-    ? 'border-violet-300 bg-violet-500 text-white dark:border-violet-500'
-    : 'border-line bg-panel text-stone-700 dark:text-stone-200';
+  const tone = action.tone === 'accent'
+    ? accentToneClasses({ pressed: action.pressed })
+    : action.pressed
+      ? 'border-violet-300 bg-violet-500 text-white dark:border-violet-500'
+      : 'border-line bg-panel text-stone-700 dark:text-stone-200';
   if (action.variant === 'icon') {
     return (
       <button

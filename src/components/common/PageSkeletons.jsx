@@ -9,18 +9,18 @@
 import BrandMark from './BrandMark';
 
 const shimmer = 'animate-pulse rounded-xl bg-stone-200/70 dark:bg-stone-700/60';
-const panel = 'rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700/60 dark:bg-stone-800';
+const panel = 'rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700 dark:bg-stone-800';
 
 function Shell({ width = 'max-w-6xl', children }) {
   return (
     <div className="min-h-screen app-bg" aria-busy="true" aria-label="Loading">
       {/* TopBar placeholder: brand row + desktop tab row */}
-      <div className="safe-area-pt border-b border-stone-200/60 bg-panel/85 dark:border-stone-700/60">
+      <div className="safe-area-pt border-b border-stone-200/60 bg-panel/85 dark:border-stone-700">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
           <BrandMark />
           <span className="font-display text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">Budget App</span>
         </div>
-        <div className="hidden border-t border-stone-200/60 desktop:block dark:border-stone-700/60">
+        <div className="hidden border-t border-stone-200/60 desktop:block dark:border-stone-700">
           <div className="mx-auto flex max-w-6xl gap-6 px-4 py-3 sm:px-6">
             {Array.from({ length: 7 }, (_, i) => (
               <div key={i} className={`h-4 w-20 ${shimmer}`} />
@@ -48,7 +48,7 @@ function HeroSkeleton({ height = 'h-44' }) {
 
 function ListPanel({ rows = 5, well = true }) {
   return (
-    <div className={`divide-y divide-stone-200/60 overflow-hidden dark:divide-stone-700/60 ${panel}`}>
+    <div className={`divide-y divide-stone-200/60 overflow-hidden dark:divide-stone-700 ${panel}`}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-3">
           {well && <div className={`h-9 w-9 shrink-0 ${shimmer}`} />}

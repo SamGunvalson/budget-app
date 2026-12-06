@@ -323,7 +323,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
               {i + 1}
             </div>
             <span className={`text-sm font-medium transition-colors ${
-              isStepActive(s.key) ? 'text-stone-900 dark:text-stone-100' : 'text-stone-400 dark:text-stone-500'
+              isStepActive(s.key) ? 'text-stone-900 dark:text-stone-100' : 'text-stone-400 dark:text-stone-400'
             }`}>
               {s.label}
             </span>
@@ -397,8 +397,8 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
             </p>
           </div>
 
-          <div className="rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
-            <label className="flex cursor-pointer items-center gap-3 border-b border-stone-200/60 px-4 py-2.5 text-sm font-medium text-stone-700 dark:border-stone-700/60 dark:text-stone-300">
+          <div className="rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
+            <label className="flex cursor-pointer items-center gap-3 border-b border-stone-200/60 px-4 py-2.5 text-sm font-medium text-stone-700 dark:border-stone-700 dark:text-stone-300">
               <input
                 type="checkbox"
                 className="h-4 w-4 rounded border-stone-300 text-amber-500 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-700"
@@ -409,7 +409,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
               />
               Import all of these anyway
             </label>
-            <ul className="max-h-64 divide-y divide-stone-200/60 overflow-y-auto dark:divide-stone-700/60">
+            <ul className="max-h-64 divide-y divide-stone-200/60 overflow-y-auto dark:divide-stone-700">
               {duplicateGroups.map((group) => (
                 <li key={group.key}>
                   <label className="flex cursor-pointer items-center gap-3 px-4 py-2 text-sm text-stone-700 dark:text-stone-300">
@@ -455,7 +455,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
             <button
               type="button"
               onClick={handleDuplicatesConfirmed}
-              className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
+              className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
             >
               {importCount > 0
                 ? `Import ${importCount} Transaction${importCount === 1 ? '' : 's'}${skippedCount > 0 ? `, Skip ${skippedCount}` : ''}`
@@ -475,7 +475,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
       {step === STEPS.RESULT && importResult && (
         <div className="space-y-6">
           {/* Summary card */}
-          <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+          <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
             <div className="flex items-center gap-3 mb-4">
               {importResult.inserted > 0 ? (
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100">
@@ -547,7 +547,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
 
           {/* Validation error details */}
           {importResult.invalidRows?.length > 0 && (
-            <div className="rounded-xl border border-stone-200/60 bg-stone-50 p-4 dark:border-stone-700/60 dark:bg-stone-700/30">
+            <div className="rounded-xl border border-stone-200/60 bg-stone-50 p-4 dark:border-stone-700 dark:bg-stone-700/30">
               <p className="text-sm font-semibold text-stone-800 mb-2 dark:text-stone-200">Invalid Rows</p>
               <div className="max-h-40 overflow-y-auto space-y-1">
                 {importResult.invalidRows.map((err, i) => (
@@ -579,7 +579,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
                 onComplete();
                 onClose();
               }}
-              className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
+              className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98]"
             >
               Done
             </button>

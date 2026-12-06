@@ -308,7 +308,7 @@ export default function BudgetForm() {
                 <span className="font-semibold text-stone-700 dark:text-stone-200">{money(groupPlanned)}</span>
               </p>
             </div>
-            <div className="divide-y divide-stone-200/60 overflow-hidden rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700/60 dark:border-stone-700/60 dark:bg-stone-800">
+            <div className="divide-y divide-stone-200/60 overflow-hidden rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800">
               {cats.map((cat) => (
                 <BudgetItemInput
                   key={cat.id}
@@ -326,7 +326,7 @@ export default function BudgetForm() {
       })}
 
       {/* Plan totals */}
-      <div className="grid grid-cols-3 gap-4 rounded-2xl border border-stone-200/60 bg-white p-5 shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+      <div className="grid grid-cols-3 gap-4 rounded-2xl border border-stone-200/60 bg-white p-5 shadow-sm dark:border-stone-700 dark:bg-stone-800">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500 dark:text-stone-400">Planned income</p>
           <p className="mt-1 text-lg font-bold text-stone-900 sm:text-xl dark:text-stone-100">{money(totalIncomeCents)}</p>

@@ -136,7 +136,7 @@ export default function CategoryDrillDown({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500 dark:text-stone-500 dark:hover:bg-stone-700 dark:hover:text-stone-300"
+          className="rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500 dark:text-stone-400 dark:hover:bg-stone-700 dark:hover:text-stone-300"
           title="Close"
         >
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -177,7 +177,7 @@ export default function CategoryDrillDown({
       {/* Pending edits save bar */}
       {mgr.pendingEdits.size > 0 && (
         <div className="mx-3 mb-3 animate-fade-in-up">
-          <div className="flex items-center justify-between rounded-2xl border border-amber-300/60 bg-amber-50 px-5 py-3 shadow-lg shadow-amber-100/50 dark:border-amber-700/60 dark:bg-amber-950 dark:shadow-amber-900/50">
+          <div className="flex items-center justify-between rounded-2xl border border-amber-300/60 bg-amber-50 px-5 py-3 shadow-lg shadow-amber-100/50 dark:border-amber-700/60 dark:bg-amber-950 dark:shadow-none">
             <span className="text-sm font-medium text-amber-800 dark:text-amber-400">
               {mgr.pendingEdits.size} unsaved change{mgr.pendingEdits.size !== 1 ? 's' : ''}
             </span>
@@ -194,7 +194,7 @@ export default function CategoryDrillDown({
                 type="button"
                 onClick={mgr.handleSaveAllEdits}
                 disabled={mgr.isSavingEdits}
-                className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-500 active:scale-[0.98] disabled:opacity-50"
+                className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-500 active:scale-[0.98] disabled:opacity-50"
               >
                 {mgr.isSavingEdits ? 'Saving…' : 'Save All'}
               </button>

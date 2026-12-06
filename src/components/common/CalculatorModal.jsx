@@ -77,7 +77,7 @@ export default function CalculatorModal({ initialValue, label, minCents, onApply
           first.focus();
         }
       }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-stone-200/60 bg-white p-5 text-stone-900 shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-sm dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-100"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-stone-200/60 bg-white p-5 text-stone-900 shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-sm dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100"
     >
       <h2 id={titleId} className="text-lg font-semibold">Calculate amount</h2>
       <p className="mb-4 text-sm text-stone-500 dark:text-stone-400">{label}</p>

@@ -243,7 +243,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
 
   if (isLoading) {
     return (
-      <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+      <div className="rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
         <div className="h-6 w-48 animate-pulse rounded-lg bg-stone-200 dark:bg-stone-700" />
         <div className="mt-4 space-y-3">
           {[1, 2, 3].map((i) => (
@@ -255,9 +255,9 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
   }
 
   return (
-    <div className="rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50">
+    <div className="rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4 dark:border-stone-700/60">
+      <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4 dark:border-stone-700">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-100 dark:bg-violet-900/30">
             <svg className="h-5 w-5 text-violet-600 dark:text-violet-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -329,7 +329,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
       {/* Template list (list mode only) */}
       {viewMode === 'list' && <div className="px-6 py-4">
         {templates.length === 0 ? (
-          <p className="text-center text-sm text-stone-400 dark:text-stone-500">
+          <p className="text-center text-sm text-stone-400 dark:text-stone-400">
             No recurring templates yet. Create one to automate your regular transactions.
           </p>
         ) : (
@@ -346,7 +346,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
               return (
                 <div key={t.id}>
                   <div
-                    className="flex items-center justify-between rounded-xl border border-stone-100 bg-stone-50/50 px-4 py-3 transition-colors hover:bg-stone-50 dark:border-stone-700/40 dark:bg-stone-800/50 dark:hover:bg-stone-700/30"
+                    className="flex items-center justify-between rounded-xl border border-stone-100 bg-stone-50/50 px-4 py-3 transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-800/50 dark:hover:bg-stone-700/30"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -637,7 +637,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
 
       {/* Upcoming charges (next 3 months, list mode only) */}
       {viewMode === 'list' && upcoming.length > 0 && (
-        <div className="border-t border-stone-100 px-6 py-4 dark:border-stone-700/60">
+        <div className="border-t border-stone-100 px-6 py-4 dark:border-stone-700">
           <button
             type="button"
             onClick={() => setShowUpcoming((v) => !v)}
@@ -711,7 +711,7 @@ export default function UpcomingRecurring({ onApplied, onEdit, onEditGroup, onMu
           )}
 
           {/* Summary */}
-          <div className="mt-3 flex justify-between border-t border-stone-100 pt-3 text-sm dark:border-stone-700/40">
+          <div className="mt-3 flex justify-between border-t border-stone-100 pt-3 text-sm dark:border-stone-700">
             <span className="font-medium text-stone-600 dark:text-stone-400">
               {upcoming.length} upcoming charge{upcoming.length !== 1 ? 's' : ''}
             </span>

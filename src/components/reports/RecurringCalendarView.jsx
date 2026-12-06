@@ -137,7 +137,7 @@ export default function RecurringCalendarView({ templates, onEdit, onEditGroup, 
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
           <div
             key={d}
-            className="py-1 text-center text-xs font-medium text-stone-400 dark:text-stone-500"
+            className="py-1 text-center text-xs font-medium text-stone-400 dark:text-stone-400"
           >
             {d}
           </div>
@@ -209,7 +209,7 @@ export default function RecurringCalendarView({ templates, onEdit, onEditGroup, 
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); toggleDayExpand(key); }}
-                  className="pl-1 text-left text-[10px] text-stone-400 transition-colors hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 focus:outline-none"
+                  className="pl-1 text-left text-[10px] text-stone-400 transition-colors hover:text-stone-600 dark:text-stone-400 dark:hover:text-stone-300 focus:outline-none"
                 >
                   +{overflow} more
                 </button>
@@ -218,7 +218,7 @@ export default function RecurringCalendarView({ templates, onEdit, onEditGroup, 
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); toggleDayExpand(key); }}
-                  className="pl-1 text-left text-[10px] text-stone-400 transition-colors hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 focus:outline-none"
+                  className="pl-1 text-left text-[10px] text-stone-400 transition-colors hover:text-stone-600 dark:text-stone-400 dark:hover:text-stone-300 focus:outline-none"
                 >
                   show less
                 </button>

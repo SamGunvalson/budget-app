@@ -118,7 +118,8 @@ export default function TransactionList({
     observer.observe(list);
     return () => observer.disconnect();
   }, [hasRows]);
-  const groupByDate = isCompact && sortColumn === 'transaction_date';
+  // Day headers whenever the list is sorted by date, on both layouts.
+  const groupByDate = sortColumn === 'transaction_date';
   // Compact rows hide checkboxes until the user starts selecting.
   const showCheckbox = !isCompact || selecting || selectedIds.size > 0;
 
@@ -194,7 +195,7 @@ export default function TransactionList({
 
   if (transactions.length === 0) {
     return (
-      <div className="rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700/60 dark:bg-stone-800">
+      <div className="rounded-2xl border border-stone-200/60 bg-white shadow-sm dark:border-stone-700 dark:bg-stone-800">
         <EmptyState
           icon={(
             <svg fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -219,7 +220,7 @@ export default function TransactionList({
     <>
       <div
         ref={parentRef}
-        className="max-h-[70vh] overflow-y-auto overflow-x-hidden sm:overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50 mobile:max-h-none mobile:overflow-clip"
+        className="max-h-[70vh] overflow-y-auto overflow-x-hidden sm:overflow-x-auto rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none mobile:max-h-none mobile:overflow-clip"
       >
         <table className="w-full table-fixed text-sm">
           <colgroup>
@@ -312,7 +313,7 @@ export default function TransactionList({
               if (row.rowType === 'date') {
                 return (
                   <tr key={row.date} ref={virtualizer.measureElement} data-index={virtualRow.index}>
-                    <td colSpan={columnCount} className="border-b border-stone-200/60 bg-stone-50 px-3 pb-1.5 pt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500 dark:border-stone-700/50 dark:bg-stone-800 dark:text-stone-400">
+                    <td colSpan={columnCount} className="border-b border-stone-200/60 bg-stone-50 px-3 pb-1.5 pt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-400">
                       <time dateTime={row.date}>{dayLabel(row.date)}</time>
                     </td>
                   </tr>

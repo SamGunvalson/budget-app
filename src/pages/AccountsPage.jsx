@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import AccountForm from '../components/accounts/AccountForm';
 import AccountList from '../components/accounts/AccountList';
 import NetWorthSummary from '../components/accounts/NetWorthSummary';
-// Phase 5: defer recharts-bound chart until Cashflow tab is opened.
 const CashflowChart = lazy(() => import('../components/accounts/CashflowChart'));
 const HomeTab = lazy(() => import('../components/home/HomeTab'));
 import AvailableToSpend from '../components/accounts/AvailableToSpend';
@@ -33,12 +32,14 @@ import {
   useNetWorthHistory,
   useMaxProjectedDate,
   useUserPreference,
+  useRecurringTemplates,
 } from '../hooks/queries';
 import useCashflowScenario, { toEngineItems } from '../hooks/useCashflowScenario';
 import { getFavoriteAccountIds, setFavoriteAccountIds } from '../services/accounts';
 import { generateProjectedTransactions, PROJECTION_WINDOW_DAYS } from '../services/recurring';
 import { itemLegs, itemSettlementInfo, settlementPayer } from '../utils/cashflowScenario';
 import { toDateString, maskAccountName } from '../utils/helpers';
+import { buildTemplateLookup } from '../utils/transactionGrouping';
 import { isQueryUnavailable } from '../utils/queryState';
 import { HOME_TRACKING_KEY, normalizeHomeTracking } from '../utils/homeTracking';
 import DataUnavailable from '../components/common/DataUnavailable';
@@ -52,7 +53,7 @@ function SectionToggle({ open, onToggle, title, badge, icon }) {
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className={`flex w-full items-center justify-between border border-stone-200/60 bg-stone-50/60 px-4 py-3 text-left transition-colors hover:bg-stone-100/60 dark:border-stone-700/60 dark:bg-stone-800/40 dark:hover:bg-stone-700/40 ${open ? 'rounded-t-xl' : 'rounded-xl'}`}
+      className={`flex w-full items-center justify-between border border-stone-200/60 bg-stone-50/60 px-4 py-3 text-left transition-colors hover:bg-stone-100/60 dark:border-stone-700 dark:bg-stone-800/40 dark:hover:bg-stone-700/40 ${open ? 'rounded-t-xl' : 'rounded-xl'}`}
     >
       <div className="flex items-center gap-2">
         {icon}
@@ -139,6 +140,13 @@ export default function AccountsPage() {
   const scenarioResult = cashflow.result;
   const openAccounts = useMemo(() => accounts.filter((a) => !a.closed_at), [accounts]);
   const accountById = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])), [accounts]);
+  // Recurring groups let the upcoming list collapse a group's children like the
+  // Transactions page does. Optional: without it, rows still group by payee.
+  const recurringQuery = useRecurringTemplates({ enabled: activeSection === 'cashflow' });
+  const templateLookup = useMemo(
+    () => buildTemplateLookup(recurringQuery.data ?? []),
+    [recurringQuery.data],
+  );
   const hasEnabledItems = playgroundItems.some((i) => i.enabled !== false && parseFloat(i.amount) > 0);
 
   const unsetCards = useMemo(
@@ -419,7 +427,7 @@ export default function AccountsPage() {
                   min={(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; })()}
                   max={maxProjectedDate}
                   onChange={handleProjectedToDateChange}
-                  className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-3 py-1.5 text-sm text-stone-800 shadow-sm transition-colors focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-200 dark:focus:border-amber-500"
+                  className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-3 py-1.5 text-sm text-stone-800 shadow-sm transition-colors focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:focus:border-amber-500"
                 />
                 {projectedToDate && projectedToDate !== maxProjectedDate && (
                   <button
@@ -443,7 +451,7 @@ export default function AccountsPage() {
         )}
 
         {/* Section tabs */}
-        <div className="mb-6 inline-flex rounded-xl border border-stone-200/60 bg-stone-50 p-1 shadow-sm dark:border-stone-700/60 dark:bg-stone-700/30">
+        <div className="mb-6 inline-flex rounded-xl border border-stone-200/60 bg-stone-50 p-1 shadow-sm dark:border-stone-700 dark:bg-stone-700/30">
           {[
             { key: 'overview', label: 'Overview' },
             { key: 'cashflow', label: 'Cashflow' },
@@ -548,7 +556,7 @@ export default function AccountsPage() {
             {/* Cashflow chart */}
             <Suspense
               fallback={
-                <div className="h-80 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700/60 dark:bg-stone-800 dark:shadow-stone-900/50" />
+                <div className="h-80 animate-pulse rounded-2xl border border-stone-200/60 bg-white shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none" />
               }
             >
               <CashflowChart
@@ -589,7 +597,7 @@ export default function AccountsPage() {
                 )}
               />
               {showPlayground && (
-                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700/60 dark:bg-stone-800/30">
+                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700 dark:bg-stone-800/30">
                   <TestTransactions
                     accounts={openAccounts}
                     items={playgroundItems}
@@ -618,7 +626,7 @@ export default function AccountsPage() {
                 )}
               />
               {showSetup && (
-                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700/60 dark:bg-stone-800/30">
+                <div className="rounded-b-xl border border-t-0 border-stone-200/60 bg-white/60 px-4 pb-4 dark:border-stone-700 dark:bg-stone-800/30">
                   <CashflowAccountSetup
                     accounts={openAccounts}
                     roles={cashflow.roles}
@@ -649,6 +657,7 @@ export default function AccountsPage() {
             ) : (
               <UpcomingTransactions
                 transactions={upcomingRows}
+                templateLookup={templateLookup}
                 onViewTransaction={(accountId) => navigate(`/app/transactions?account=${accountId}`)}
               />
             )}

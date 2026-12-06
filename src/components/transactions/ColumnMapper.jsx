@@ -184,7 +184,7 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
                   <option key={h} value={h}>{h}</option>
                 ))}
               </select>
-              <p className="text-xs text-stone-400 dark:text-stone-500">Money leaving the account</p>
+              <p className="text-xs text-stone-400 dark:text-stone-400">Money leaving the account</p>
             </div>
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-stone-700 dark:text-stone-300">
@@ -200,7 +200,7 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
                   <option key={h} value={h}>{h}</option>
                 ))}
               </select>
-              <p className="text-xs text-stone-400 dark:text-stone-500">Money coming into the account</p>
+              <p className="text-xs text-stone-400 dark:text-stone-400">Money coming into the account</p>
             </div>
           </>
         ) : (
@@ -251,7 +251,7 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
               <option key={h} value={h}>{h}</option>
             ))}
           </select>
-          <p className="text-xs text-stone-400 dark:text-stone-500">Who the payment is to/from</p>
+          <p className="text-xs text-stone-400 dark:text-stone-400">Who the payment is to/from</p>
         </div>
 
         <div className="space-y-1.5">
@@ -268,7 +268,7 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
               <option key={h} value={h}>{h}</option>
             ))}
           </select>
-          <p className="text-xs text-stone-400 dark:text-stone-500">Pre-assigned category from spreadsheet</p>
+          <p className="text-xs text-stone-400 dark:text-stone-400">Pre-assigned category from spreadsheet</p>
         </div>
 
         <div className="space-y-1.5">
@@ -285,17 +285,17 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
               <option key={h} value={h}>{h}</option>
             ))}
           </select>
-          <p className="text-xs text-stone-400 dark:text-stone-500">Account name from spreadsheet</p>
+          <p className="text-xs text-stone-400 dark:text-stone-400">Account name from spreadsheet</p>
         </div>
       </div>
 
       {/* Raw file preview */}
       <div>
         <h3 className="mb-3 text-sm font-semibold text-stone-700 dark:text-stone-300">File Preview (first 5 rows)</h3>
-        <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700/60">
+        <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700">
           <table className="min-w-full text-sm">
             <thead>
-              <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700/60 dark:bg-stone-700/30">
+              <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700 dark:bg-stone-700/30">
                 {headers.map((h) => (
                   <th key={h} className="px-4 py-2.5 text-left font-medium text-stone-600 dark:text-stone-400">
                     {h}
@@ -346,10 +346,10 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
       {mappedPreview.length > 0 && (
         <div>
           <h3 className="mb-3 text-sm font-semibold text-stone-700 dark:text-stone-300">Mapped Preview</h3>
-          <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700/60">
+          <div className="overflow-x-auto rounded-xl border border-stone-200/60 dark:border-stone-700">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700/60 dark:bg-stone-700/30">
+                <tr className="border-b border-stone-200/60 bg-stone-50 dark:border-stone-700 dark:bg-stone-700/30">
                   <th className="px-4 py-2.5 text-left font-medium text-stone-600 dark:text-stone-400">Date</th>
                   <th className="px-4 py-2.5 text-left font-medium text-stone-600 dark:text-stone-400">Amount</th>
                   <th className="px-4 py-2.5 text-left font-medium text-stone-600 dark:text-stone-400">Description</th>
@@ -386,7 +386,7 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
 
       {/* Import summary across all rows */}
       {importSummary && (
-        <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 px-5 py-4 dark:border-stone-700/60 dark:bg-stone-700/30">
+        <div className="rounded-xl border border-stone-200/60 bg-stone-50/50 px-5 py-4 dark:border-stone-700 dark:bg-stone-700/30">
           <h3 className="mb-2 text-sm font-semibold text-stone-700 dark:text-stone-300">Import Summary (all {rows.length} rows)</h3>
           <div className="flex flex-wrap gap-6 text-sm">
             <div>
@@ -426,7 +426,7 @@ export default function ColumnMapper({ headers, rows, initialMapping, onMappingC
           type="button"
           onClick={handleConfirm}
           disabled={!canConfirm}
-          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+          className="flex-1 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none dark:hover:shadow-none transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
         >
           Continue to Category Matching
         </button>

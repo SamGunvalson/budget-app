@@ -33,12 +33,12 @@ export default function CashflowAccountSetup({ accounts = [], roles = {}, onRole
 
   return (
     <div className="space-y-2 pt-4">
-      <p className="text-xs text-stone-400 dark:text-stone-500">
+      <p className="text-xs text-stone-400 dark:text-stone-400">
         The forecast adds up your <strong className="font-semibold">cash</strong> accounts and pays each
         <strong className="font-semibold"> card</strong>&apos;s statement from its paying account. Chart selection
         above only changes which lines are drawn.
       </p>
-      <div className="divide-y divide-stone-100 rounded-xl border border-stone-200/60 bg-white/60 dark:divide-stone-700/60 dark:border-stone-700/60 dark:bg-stone-800/60">
+      <div className="divide-y divide-stone-100 rounded-xl border border-stone-200/60 bg-white/60 dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800/60">
         {accounts.map((a) => {
           const asset = isAssetAccount(a.type);
           const role = roles[a.id] || 'ignore';
@@ -47,7 +47,7 @@ export default function CashflowAccountSetup({ accounts = [], roles = {}, onRole
             <div key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-stone-800 dark:text-stone-200">{maskAccountName(a.name)}</p>
-                <p className="text-[11px] text-stone-400 dark:text-stone-500">
+                <p className="text-[11px] text-stone-400 dark:text-stone-400">
                   {formatAccountType(a.type)}
                   {role === 'card' && (payer ? (
                     <> · Closes the {ordinal(a.statement_close_day)}, due the {ordinal(a.payment_due_day)}, paid from {maskAccountName(payer.name)}</>
@@ -65,7 +65,7 @@ export default function CashflowAccountSetup({ accounts = [], roles = {}, onRole
                 value={role}
                 onChange={(e) => onRoleChange?.(a.id, e.target.value)}
                 aria-label={`How ${maskAccountName(a.name)} counts`}
-                className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-2 py-1.5 text-xs text-stone-700 dark:border-stone-700/60 dark:bg-stone-800 dark:text-stone-300"
+                className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-2 py-1.5 text-xs text-stone-700 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300"
               >
                 {(asset ? ASSET_ROLE_OPTIONS : LIABILITY_ROLE_OPTIONS).map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>

@@ -93,7 +93,7 @@ function SignupForm({ onSuccess }) {
           className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-4 py-2.5 text-base text-stone-900 placeholder-stone-400 transition-colors focus:border-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-700/50 dark:text-stone-100 dark:placeholder-stone-500 dark:focus:bg-stone-700"
           placeholder="Create a password (8+ characters)"
         />
-        <p className="text-xs text-stone-400 dark:text-stone-500">Use at least 8 characters for a stronger account.</p>
+        <p className="text-xs text-stone-400 dark:text-stone-400">Use at least 8 characters for a stronger account.</p>
       </div>
 
       {error && (
@@ -115,7 +115,7 @@ function SignupForm({ onSuccess }) {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="w-full rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none dark:shadow-amber-900/30 dark:hover:shadow-amber-900/30"
+        className="w-full rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow-md shadow-amber-200/50 transition-all hover:bg-amber-600 hover:shadow-lg hover:shadow-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none dark:shadow-none dark:hover:shadow-none dark:hover:shadow-amber-900/30"
       >
         {isSubmitting ? 'Creating account...' : 'Create account'}
       </button>
