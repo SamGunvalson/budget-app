@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { transactionListRows } from '../src/utils/transactionGrouping.js';
+import { computeGroupNet, computeSignedNet, transactionListRows } from '../src/utils/transactionGrouping.js';
 import {
   buildStatusMap,
   hasNonPostedSelection,
@@ -141,4 +141,25 @@ test('hasNonPostedSelection matches the old find-based result', () => {
 
 test('hasNonPostedSelection ignores ids that are not in the map', () => {
   assert.equal(hasNonPostedSelection(new Set(['gone']), buildStatusMap([])), false);
+});
+
+test('signed net counts a transfer into a selected account as a gain', () => {
+  const transfer = { type: 'transfer' };
+  const children = [
+    { amount: 10000, is_income: true, categories: transfer }, // $100 into checking
+    { amount: 2000, is_income: false, categories: { type: 'needs' } }, // $20 bill
+  ];
+  assert.equal(computeSignedNet(children), 8000);
+  // The single-base-account rule drops the inflow; that is why the upcoming list
+  // must not use it for mixed groups.
+  assert.equal(computeGroupNet(children), -2000);
+});
+
+test('signed net of a transfer between two selected accounts is zero', () => {
+  const transfer = { type: 'transfer' };
+  assert.equal(computeSignedNet([
+    { amount: 5000, is_income: false, categories: transfer },
+    { amount: 5000, is_income: true, categories: transfer },
+    { amount: 1500, is_income: false, categories: { type: 'wants' } },
+  ]), -1500);
 });

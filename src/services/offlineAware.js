@@ -1943,6 +1943,8 @@ import {
   pauseRecurringTemplate as _pauseRecurringTemplate,
   resumeRecurringTemplate as _resumeRecurringTemplate,
   getTemplatesForAccount as _getTemplatesForAccount,
+  getRecurringTemplates as _getRecurringTemplates,
+  nestRecurringTemplates,
 } from "./recurring";
 
 export async function pauseRecurringTemplateOffline(id) {
@@ -2001,6 +2003,20 @@ export async function resumeRecurringTemplateOffline(id) {
     existing._offline ? existing._action : "update",
   );
   return updated;
+}
+
+/**
+ * Active recurring templates (parents with nested `children`). Falls back to
+ * the Dexie copy when the backend is unreachable, nested the same way.
+ */
+export async function getRecurringTemplatesOffline() {
+  const result = await tryOnline(() => _getRecurringTemplates());
+  if (!result.offline) return result.data;
+
+  const rows = await db.recurring_templates.toArray();
+  return nestRecurringTemplates(
+    rows.filter((t) => t.is_active !== false).map((t) => ({ ...t })),
+  );
 }
 
 export async function getTemplatesForAccountOffline(accountId) {

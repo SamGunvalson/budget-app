@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { formatCurrency, maskAccountName } from '../../utils/helpers';
 import { CATEGORY_FALLBACK_COLOR } from '../../constants/chartColors';
-import { computeGroupNet, groupTransactions } from '../../utils/transactionGrouping';
+import { computeGroupNet, computeSignedNet, groupTransactions } from '../../utils/transactionGrouping';
 
 const SHORT_MONTHS = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const EMPTY_LOOKUP = new Map();
@@ -42,7 +42,22 @@ const amountClass = (isIncome) => (isIncome
 
 const ROW = 'flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-stone-50 dark:hover:bg-stone-700/40';
 
-function TransactionRow({ tx, onViewTransaction, nested = false }) {
+/** The label a group shows: a description shared by every child wins (as on the Transactions page). */
+function groupDisplayLabel({ children, label }) {
+  const firstDesc = children[0]?.description || '';
+  return firstDesc && children.every((c) => c.description === firstDesc) ? firstDesc : label;
+}
+
+const sameText = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+
+function TransactionRow({ tx, onViewTransaction, nested = false, groupLabel = null }) {
+  // Nested rows lead with the description; name the payee too unless the
+  // group label (or the description) already does.
+  const nestedPayee = nested && tx.description && tx.payee
+    && !sameText(tx.payee, tx.description) && !sameText(tx.payee, groupLabel)
+    ? tx.payee
+    : null;
+
   return (
     <button
       type="button"
@@ -63,8 +78,11 @@ function TransactionRow({ tx, onViewTransaction, nested = false }) {
         </p>
         <p className="truncate text-[11px] text-stone-400 dark:text-stone-400">
           {!nested && formatShortDate(tx.transaction_date)}
+          {nestedPayee}
           {tx.accounts?.name && (
-            <span className={nested ? '' : 'ml-1.5'}>{nested ? '' : '· '}{maskAccountName(tx.accounts.name)}</span>
+            <span className={nested && !nestedPayee ? '' : 'ml-1.5'}>
+              {nested && !nestedPayee ? '' : '· '}{maskAccountName(tx.accounts.name)}
+            </span>
           )}
           {tx.categories?.name && <span className="ml-1.5">· {tx.categories.name}</span>}
         </p>
@@ -91,15 +109,14 @@ function TransactionRow({ tx, onViewTransaction, nested = false }) {
 
 function GroupRow({ group, isExpanded, onToggle }) {
   const { children, label, isRecurringGroup, categoryColor, date } = group;
-  const net = computeGroupNet(children.map(effectiveTx));
-  const isPositive = net >= 0;
   const allTransfers = children.every((c) => c.categories?.type === 'transfer');
   const hasTransfer = children.some((c) => c.categories?.type === 'transfer');
   const isMixedWithTransfers = hasTransfer && !allTransfers;
-
-  // Same rule as the Transactions page: a description shared by every child wins.
-  const firstDesc = children[0]?.description || '';
-  const displayLabel = firstDesc && children.every((c) => c.description === firstDesc) ? firstDesc : label;
+  // All-transfer groups show the amount moved; otherwise the selected accounts' net.
+  const effective = children.map(effectiveTx);
+  const net = allTransfers ? computeGroupNet(effective) : computeSignedNet(effective);
+  const isPositive = net >= 0;
+  const displayLabel = groupDisplayLabel({ children, label });
 
   const accountNames = [...new Set(children.map((c) => c.accounts?.name).filter(Boolean))];
   const accountText = accountNames.length === 1
@@ -228,7 +245,13 @@ export default function UpcomingTransactions({ transactions = [], templateLookup
                   <div key={row.groupKey} className="divide-y divide-stone-100 dark:divide-stone-700">
                     <GroupRow group={row} isExpanded={isExpanded} onToggle={() => toggle(row.groupKey)} />
                     {isExpanded && row.children.map((tx) => (
-                      <TransactionRow key={tx.id} tx={tx} onViewTransaction={onViewTransaction} nested />
+                      <TransactionRow
+                        key={tx.id}
+                        tx={tx}
+                        onViewTransaction={onViewTransaction}
+                        nested
+                        groupLabel={groupDisplayLabel(row)}
+                      />
                     ))}
                   </div>
                 );

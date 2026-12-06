@@ -11,7 +11,9 @@
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:4": {
       "moby": false
-    }
+    },
+    // GitHub CLI, for opening and checking pull requests from the container.
+    "ghcr.io/devcontainers/features/github-cli:1": {}
   },
 
   "forwardPorts": [5173],
@@ -32,7 +34,9 @@
     "source=budget-app-claude-config,target=/home/node/.claude,type=volume",
     // Cache the headless Chromium used by the Playwright MCP server (.mcp.json)
     // so rebuilds only reinstall its apt dependencies, not the browser.
-    "source=budget-app-playwright-cache,target=/home/node/.cache/ms-playwright,type=volume"
+    "source=budget-app-playwright-cache,target=/home/node/.cache/ms-playwright,type=volume",
+    // Persist the GitHub CLI login (gh auth login) across rebuilds.
+    "source=budget-app-gh-config,target=/home/node/.config/gh,type=volume"
   ],
 
   // Keep ~/.claude.json inside the persisted dir too (it normally lives in $HOME).
@@ -42,7 +46,7 @@
 
   // The last step installs Chromium + system libs from the same Playwright
   // build that the pinned @playwright/mcp version in .mcp.json uses; bump both together.
-  "postCreateCommand": "sudo chown node:node node_modules /home/node/.claude && sudo mkdir -p /home/node/.cache/ms-playwright && sudo chown -R node:node /home/node/.cache && npm ci && npm --prefix server/auth ci && npx -y -p @playwright/mcp@0.0.86 playwright-core install --with-deps chromium",
+  "postCreateCommand": "sudo chown node:node node_modules /home/node/.claude && sudo chown -R node:node /home/node/.config && sudo mkdir -p /home/node/.cache/ms-playwright && sudo chown -R node:node /home/node/.cache && npm ci && npm --prefix server/auth ci && npx -y -p @playwright/mcp@0.0.86 playwright-core install --with-deps chromium",
 
   "customizations": {
     "vscode": {

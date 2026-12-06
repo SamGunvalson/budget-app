@@ -63,7 +63,18 @@ export async function getRecurringTemplates() {
     .order("description");
 
   if (error) throw error;
+  return nestRecurringTemplates(data);
+}
 
+/**
+ * Shape active template rows the way getRecurringTemplates() returns them:
+ * paused rows dropped, group children nested under their parent's `children`
+ * (sorted by group_order). Shared with the offline read, which passes the
+ * Dexie copy. Mutates the rows it is given.
+ * @param {Array} data - active recurring_templates rows
+ * @returns {Array} parents + standalone templates
+ */
+export function nestRecurringTemplates(data) {
   // Separate parents/standalone from children
   const childMap = new Map(); // group_id -> [children]
   const topLevel = [];

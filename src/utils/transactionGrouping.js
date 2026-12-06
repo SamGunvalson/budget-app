@@ -167,6 +167,23 @@ export function computeGroupNet(children) {
 }
 
 /**
+ * Signed net of rows that all belong to the accounts in view: each row counts
+ * from its own account's side, so an incoming transfer adds, an outgoing one
+ * subtracts, and a transfer between two accounts in view nets to zero.
+ * Unlike computeGroupNet, which assumes a single base account and drops
+ * transfer inflows, this is right when the inflow lands in a selected account.
+ *
+ * @param {Array} rows
+ * @returns {number} cents (positive = net inflow)
+ */
+export function computeSignedNet(rows) {
+  return rows.reduce(
+    (sum, t) => sum + (t.is_income ? 1 : -1) * Math.abs(t.amount),
+    0,
+  );
+}
+
+/**
  * Net amount for a recurring group *template* from its child templates
  * (which carry `is_transfer` rather than a joined category type).
  *
