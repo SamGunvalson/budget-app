@@ -14,7 +14,7 @@ Supported alerts (purchases only):
 ## How it stays limited to your alerts
 
 - A Gmail filter puts the alerts under one label. The service only ever lists
-  that label and refuses to read a message that doesn't carry it.
+  that label, and checks that a message still carries it before downloading it.
 - Google's read permission (`gmail.readonly`) technically covers the whole
   mailbox. The label limit is enforced by this code, not by Google. The token
   is stored only in the ingest container's volume.
@@ -90,6 +90,10 @@ Then, in the app, open **Settings → Email import**:
 
 Alerts for a card with no mapping wait as `unmapped_card`. After you add the
 mapping, the settings page offers **Import now** to bring them in.
+
+While **Import card alerts** is off, the service reads no messages. Alerts that
+arrive in that time are not imported when you turn it back on; to bring them
+in, run `once --days N`. The very first run still looks back 3 days.
 
 Imported transactions are counted right away and flagged for review. They
 appear under **Transactions → Imported**, where editing one or choosing

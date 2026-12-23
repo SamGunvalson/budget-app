@@ -89,7 +89,9 @@ export function createGmailClient({ tokens, fetchImpl = fetch }) {
         }
         for (const h of page.history ?? []) {
           for (const { message } of h.messagesAdded ?? []) {
-            if (message?.labelIds?.includes(labelId)) ids.add(message.id);
+            // Gmail filtered by label already and may omit labelIds here. Keep
+            // every id; the worker checks its current labels before reading it.
+            if (message?.id) ids.add(message.id);
           }
           for (const { message, labelIds } of h.labelsAdded ?? []) {
             if (labelIds?.includes(labelId)) ids.add(message.id);
@@ -99,6 +101,17 @@ export function createGmailClient({ tokens, fetchImpl = fetch }) {
         pageToken = page.nextPageToken;
       } while (pageToken);
       return { ids: [...ids], historyId };
+    },
+
+    /** Labels and size only, no headers or content; null if it no longer exists. */
+    async getMessageInfo(id) {
+      try {
+        const msg = await request(`/messages/${encodeURIComponent(id)}`, { format: "minimal", fields: "id,labelIds,sizeEstimate" });
+        return { id: msg.id, labelIds: msg.labelIds ?? [], sizeEstimate: msg.sizeEstimate ?? 0 };
+      } catch (err) {
+        if (err.status === 404) return null;
+        throw err;
+      }
     },
 
     /** Raw RFC 822 message, or null if it no longer exists. */

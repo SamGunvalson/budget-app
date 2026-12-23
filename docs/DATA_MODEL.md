@@ -509,10 +509,11 @@ fixed-search-path SECURITY DEFINER entry points, and no table privileges:
   p_reason TEXT DEFAULT NULL, p_issuer TEXT DEFAULT NULL)` returns void; logs a
   `rejected`/`skipped`/`failed` email for an enabled user, keeping any existing row.
 - `ingest.user_status(p_user_id UUID)` returns TEXT `enabled`, `disabled` or
-  `not_set_up` (no settings row); read-only, used by the service's `check` command.
+  `not_set_up` (no settings row); read-only, used by the
+  service's `check` command and before every poll.
 
-Category choice: the category of the user's latest reviewed, non-transfer
-expense from the past two years whose payee or description has the same
+Category choice: the category of the user's latest reviewed, posted,
+non-transfer expense dated within the past two years (never the future) whose payee or description has the same
 `ingest.merchant_key` (lowercase letters only, digits and punctuation removed;
 matches `normalizeMerchant().key` in the ingest service), in an active,
 unarchived needs/wants/savings category other than the fallback; else the first
@@ -684,6 +685,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.15
+**Document version**: 3.16
 
 **Last updated**: 2026-12-23

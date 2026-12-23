@@ -10,6 +10,7 @@ import { parseEmail } from "./mime.js";
 import { parseAlert } from "./parsers/index.js";
 import { categoryHints } from "./hints.js";
 import { HistoryExpiredError } from "./gmail.js";
+import { userStatusProblem } from "./config.js";
 
 const MAX_RAW_BYTES = 2 * 1024 * 1024;
 
@@ -29,9 +30,18 @@ export function isPerMessageDbError(err) {
  * @returns {Promise<string>} outcome status for logging
  */
 export async function processMessage({ id, gmail, db, labelId }) {
+  // Check the label before downloading: only messages that carry it are read.
+  const info = await gmail.getMessageInfo(id);
+  if (!info) return "gone";
+  if (!info.labelIds.includes(labelId)) return "not_labelled";
+  if (info.sizeEstimate > MAX_RAW_BYTES) {
+    await db.recordEvent({ messageId: id, status: "failed", reason: "message_too_large" });
+    return "failed";
+  }
+
   const msg = await gmail.getRawMessage(id);
   if (!msg) return "gone";
-  // Defense in depth: only ever read messages that carry the alert label.
+  // The label may have been removed since the check above.
   if (!msg.labelIds.includes(labelId)) return "not_labelled";
 
   if (msg.sizeEstimate > MAX_RAW_BYTES || msg.raw.length > MAX_RAW_BYTES * 1.4) {
@@ -78,12 +88,39 @@ function daysSince(iso, now = Date.now()) {
 }
 
 /**
+ * Import is off, so no message is listed or read. Moving the saved position
+ * along means alerts from this period are not imported when it is turned on.
+ */
+async function skipWhileDisabled({ gmail, store }) {
+  const { firstPollAt: _, ...state } = store.loadState();
+  // Before the first completed poll there is no position to move: the first
+  // run still does its usual lookback, counted from when import is turned on.
+  const position = state.historyId ? { historyId: await gmail.getHistoryId() } : {};
+  store.saveState({ ...state, ...position, lastSuccessAt: new Date().toISOString() });
+}
+
+/**
+ * Does nothing with Gmail messages unless import is on for the user.
+ *
  * `rescanDays` re-reads that many days of the label instead of only new
  * messages, e.g. after a parser fix. It leaves the saved position alone; the
  * database ignores alerts that were already imported.
  * @returns {Promise<{ processed: number, outcomes: Record<string, number> }>}
  */
 export async function pollOnce({ gmail, db, store, config, log = () => {}, cache = {}, rescanDays = null }) {
+  const userStatus = await db.userStatus();
+  const problem = userStatusProblem(userStatus);
+  if (problem) {
+    if (rescanDays) throw new Error(problem);
+    if (cache.userStatus !== userStatus) log("warn", problem);
+    cache.userStatus = userStatus;
+    // "not_set_up" may be a wrong INGEST_USER_ID, so leave the position alone.
+    if (userStatus === "disabled") await skipWhileDisabled({ gmail, store });
+    return { processed: 0, outcomes: {} };
+  }
+  if (cache.userStatus && cache.userStatus !== userStatus) log("info", "email import is on");
+  cache.userStatus = userStatus;
+
   cache.labelId ??= await gmail.findLabelId(config.gmailLabel);
   const labelId = cache.labelId;
   let state = store.loadState();
@@ -100,12 +137,13 @@ export async function pollOnce({ gmail, db, store, config, log = () => {}, cache
   if (rescanDays) {
     await fullScan(rescanDays, "rescan");
   } else if (!state.historyId) {
-    // Remember when polling began, so days of failed first polls are covered too.
+    // Remember when polling began, so a retry also covers days of failed first polls.
+    const retryDays = daysSince(state.firstPollAt);
     if (!state.firstPollAt) {
       state = { ...state, firstPollAt: new Date().toISOString() };
       store.saveState(state);
     }
-    await fullScan(config.initialLookbackDays + daysSince(state.firstPollAt), "first run");
+    await fullScan(config.initialLookbackDays + retryDays, "first run");
   } else {
     try {
       ({ ids, historyId: nextHistoryId } = await gmail.listLabelHistory(labelId, state.historyId));

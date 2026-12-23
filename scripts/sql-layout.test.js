@@ -231,6 +231,14 @@ test('email ingest policies are mirrored in complete RLS and the ingest API stay
   assert.ok(blanket >= 0 && revoke > blanket, '99_grants must revoke log writes after the blanket grant');
 });
 
+test('ingest category history ignores pending, projected and future transactions', () => {
+  const setup = readSqlFile('email_ingest.sql');
+  const start = setup.indexOf('FUNCTION ingest.resolve_category(');
+  const body = setup.slice(start, setup.indexOf('$$;', start));
+  assert.match(body, /AND t\.status = 'posted'/);
+  assert.match(body, /t\.transaction_date BETWEEN CURRENT_DATE - 730 AND CURRENT_DATE\n/);
+});
+
 test('enabling the ingest login refuses an empty password', () => {
   const login = readSqlFile('local/email_ingest_login.sql');
   const guard = login.search(/\\if :email_ingest_password_empty\s+DO \$\$ BEGIN RAISE EXCEPTION/);

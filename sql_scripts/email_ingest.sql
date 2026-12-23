@@ -298,7 +298,8 @@ END;
 $$;
 
 -- Category for a purchase at p_merchant:
---   1. the category of the user's latest reviewed purchase at the same merchant;
+--   1. the category of the user's latest reviewed purchase at the same merchant
+--      (posted and not future-dated, so recurring projections don't count);
 --   2. the first hint naming one of the user's spending categories;
 --   3. the fallback category.
 CREATE OR REPLACE FUNCTION ingest.resolve_category(
@@ -326,7 +327,8 @@ BEGIN
       AND NOT t.needs_review
       AND t.is_income IS NOT TRUE
       AND t.transfer_group_id IS NULL
-      AND t.transaction_date >= CURRENT_DATE - 730
+      AND t.status = 'posted'
+      AND t.transaction_date BETWEEN CURRENT_DATE - 730 AND CURRENT_DATE
       AND c.is_active AND NOT c.is_archived
       AND c.type IN ('needs', 'wants', 'savings')
       AND c.id IS DISTINCT FROM v_fallback

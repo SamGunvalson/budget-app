@@ -27,11 +27,14 @@ const LABEL = "Label_7";
 const USER = "4a1d9c62-8b7e-4f0a-9c3d-2e5f6a7b8c9d";
 
 function fakeGmail(messages, { history, historyError } = {}) {
-  const calls = { list: [], history: [], get: [] };
+  const calls = { list: [], history: [], info: [], get: [], position: 0 };
   return {
     calls,
     findLabelId: async () => LABEL,
-    getHistoryId: async () => "900",
+    getHistoryId: async () => {
+      calls.position += 1;
+      return "900";
+    },
     listLabelMessageIds: async (labelId, q) => {
       calls.list.push({ labelId, q });
       return Object.keys(messages);
@@ -41,6 +44,11 @@ function fakeGmail(messages, { history, historyError } = {}) {
       if (historyError) throw historyError;
       return history;
     },
+    getMessageInfo: async (id) => {
+      calls.info.push(id);
+      const msg = messages[id];
+      return msg ? { id, labelIds: msg.labelIds, sizeEstimate: msg.sizeEstimate } : null;
+    },
     getRawMessage: async (id) => {
       calls.get.push(id);
       return messages[id] ?? null;
@@ -48,10 +56,11 @@ function fakeGmail(messages, { history, historyError } = {}) {
   };
 }
 
-function fakeDb({ ingestError } = {}) {
+function fakeDb({ ingestError, userStatus = "enabled" } = {}) {
   const calls = { ingest: [], events: [] };
   return {
     calls,
+    userStatus: async () => userStatus,
     ingestAlert: async (a) => {
       calls.ingest.push(a);
       if (ingestError) throw ingestError;
@@ -116,7 +125,53 @@ test("later polls read label history and skip anything without the label", async
   assert.deepEqual(gmail.calls.history, [{ labelId: LABEL, start: "900" }]);
   assert.deepEqual(result.outcomes, { not_labelled: 1, gone: 1 });
   assert.equal(db.calls.ingest.length + db.calls.events.length, 0);
+  assert.deepEqual(gmail.calls.get, [], "content must not be downloaded without the label");
   assert.equal(store.state.historyId, "950");
+});
+
+test("a label removed between the check and the download still stops the import", async () => {
+  const gmail = fakeGmail({ a1: labelled(fixture("wellsfargo-purchase.eml")) });
+  gmail.getRawMessage = async () => ({ ...labelled(fixture("wellsfargo-purchase.eml")), labelIds: ["INBOX"] });
+  const db = fakeDb();
+  const result = await pollOnce({ gmail, db, store: fakeStore(), config });
+  assert.deepEqual(result.outcomes, { not_labelled: 1 });
+  assert.equal(db.calls.ingest.length, 0);
+});
+
+test("while import is off nothing is read and the position moves past those alerts", async () => {
+  const gmail = fakeGmail({ a1: labelled(fixture("wellsfargo-purchase.eml")) }, { history: { ids: ["a1"], historyId: "850" } });
+  const store = fakeStore({ historyId: "800" });
+  const logs = [];
+  const args = { gmail, db: fakeDb({ userStatus: "disabled" }), store, config, cache: {}, log: (level, m) => logs.push([level, m]) };
+  assert.deepEqual(await pollOnce(args), { processed: 0, outcomes: {} });
+  await pollOnce(args);
+  assert.deepEqual([gmail.calls.list, gmail.calls.history, gmail.calls.info, gmail.calls.get], [[], [], [], []]);
+  assert.equal(store.state.historyId, "900");
+  assert.ok(store.state.lastSuccessAt);
+  assert.equal(logs.length, 1, "logged on change, not every poll");
+
+  gmail.listLabelHistory = async (_, start) => ({ ids: [], historyId: start });
+  await pollOnce({ ...args, db: fakeDb() });
+  assert.equal(store.state.historyId, "900");
+  await assert.rejects(pollOnce({ ...args, rescanDays: 5 }), /switched off/);
+});
+
+test("import off before the first run keeps the normal first lookback", async () => {
+  const gmail = fakeGmail({});
+  const store = fakeStore({ firstPollAt: daysAgo(10) });
+  await pollOnce({ gmail, db: fakeDb({ userStatus: "disabled" }), store, config });
+  assert.equal(gmail.calls.position, 0);
+  assert.equal(store.state.historyId, undefined);
+  await pollOnce({ gmail, db: fakeDb(), store, config });
+  assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:3d" }]);
+});
+
+test("a user with no settings leaves Gmail and the saved position untouched", async () => {
+  const gmail = fakeGmail({});
+  const store = fakeStore({ historyId: "800" });
+  await pollOnce({ gmail, db: fakeDb({ userStatus: "not_set_up" }), store, config });
+  assert.equal(gmail.calls.position, 0);
+  assert.deepEqual(store.state, { historyId: "800" });
 });
 
 test("expired history position falls back to a 7-day label scan", async () => {
@@ -133,6 +188,19 @@ test("recovery from an expired position covers the whole outage", async () => {
   const gmail = fakeGmail({}, { historyError: new HistoryExpiredError() });
   await pollOnce({ gmail, db: fakeDb(), store: fakeStore({ historyId: "1", lastSuccessAt: daysAgo(30) }), config });
   assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:31d" }]);
+});
+
+test("a slow first save does not widen the first scan", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-20T12:00:00Z") });
+  const gmail = fakeGmail({});
+  const store = fakeStore();
+  const { saveState } = store;
+  store.saveState = (s) => {
+    saveState(s);
+    t.mock.timers.tick(5);
+  };
+  await pollOnce({ gmail, db: fakeDb(), store, config });
+  assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:3d" }]);
 });
 
 test("a first poll that keeps failing still covers alerts since it began", async () => {
@@ -203,6 +271,7 @@ test("oversized messages are not parsed", async () => {
   const db = fakeDb();
   await pollOnce({ gmail, db, store: fakeStore(), config });
   assert.deepEqual(db.calls.events, [{ messageId: "e1", status: "failed", reason: "message_too_large" }]);
+  assert.deepEqual(gmail.calls.get, []);
 });
 
 test("health requires a recent successful poll", () => {
@@ -233,15 +302,24 @@ const staticTokens = () => {
 
 test("history listing filters to the label and follows pages", async () => {
   const fetchImpl = fakeFetch([
-    { status: 200, body: { history: [{ messagesAdded: [{ message: { id: "m1", labelIds: [LABEL] } }, { message: { id: "m2", labelIds: ["INBOX"] } }] }], nextPageToken: "p2", historyId: "10" } },
+    { status: 200, body: { history: [{ messagesAdded: [{ message: { id: "m1", labelIds: [LABEL] } }, { message: { id: "m2", threadId: "t2" } }] }], nextPageToken: "p2", historyId: "10" } },
     { status: 200, body: { history: [{ labelsAdded: [{ message: { id: "m3" }, labelIds: [LABEL] }] }], historyId: "12" } },
   ]);
   const gmail = createGmailClient({ tokens: staticTokens(), fetchImpl });
   const result = await gmail.listLabelHistory(LABEL, "5");
-  assert.deepEqual(result, { ids: ["m1", "m3"], historyId: "12" });
+  assert.deepEqual(result, { ids: ["m1", "m2", "m3"], historyId: "12" });
   assert.equal(fetchImpl.seen[0].params.get("labelId"), LABEL);
   assert.deepEqual(fetchImpl.seen[0].params.getAll("historyTypes"), ["messageAdded", "labelAdded"]);
   assert.equal(fetchImpl.seen[1].params.get("pageToken"), "p2");
+});
+
+test("the label check asks Gmail for labels and size only", async () => {
+  const fetchImpl = fakeFetch([{ status: 200, body: { id: "m1", labelIds: [LABEL], sizeEstimate: 12 } }, { status: 404, body: {} }]);
+  const gmail = createGmailClient({ tokens: staticTokens(), fetchImpl });
+  assert.deepEqual(await gmail.getMessageInfo("m1"), { id: "m1", labelIds: [LABEL], sizeEstimate: 12 });
+  assert.equal(fetchImpl.seen[0].params.get("format"), "minimal");
+  assert.equal(fetchImpl.seen[0].params.get("fields"), "id,labelIds,sizeEstimate");
+  assert.equal(await gmail.getMessageInfo("m2"), null);
 });
 
 test("listings read every page of a large backlog", async () => {
