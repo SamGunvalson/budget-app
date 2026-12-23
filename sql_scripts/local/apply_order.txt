@@ -10,6 +10,8 @@ category_archiving.sql
 # All referenced columns now exist; aggregation RPCs precede batched mutation RPCs.
 phase3_aggregations.sql
 phase4_mutations.sql
+# Email alert ingest tables/policies/ingest schema; needs set_updated_at and categories.is_archived.
+email_ingest.sql
 # Reapply the complete policies only after partnerships/split_expenses exist.
 rls_complete.sql
 local/99_grants.sql

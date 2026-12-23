@@ -7,6 +7,9 @@ services:
   auth:
     build: ./server/auth
     pull_policy: build
+  ingest:
+    build: ./server/ingest
+    pull_policy: build
   budget-app:
     build: .
     pull_policy: build

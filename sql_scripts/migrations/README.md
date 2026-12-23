@@ -25,6 +25,7 @@ Paths now include `migrations/`.
 | [recurring_group_new_children.sql](./recurring_group_new_children.sql) | Replaces `upsert_recurring_group` so children added while editing a group are kept instead of deactivated | Phase-4 mutations |
 | [sync_integrity.sql](./sync_integrity.sql) | Server-stamps `updated_at` on insert/update for all seven synced tables, adds the incremental-pull index, and installs `update_transfer_legs` (atomic transfer edits) and `get_deleted_transaction_ids` (owner-scoped sync deletion feed). Transactional and safe to re-run | Updated-at script and phase-4 mutations |
 | [recurring_skipped_occurrences.sql](./recurring_skipped_occurrences.sql) | Adds `transactions.occurrence_skipped`, replaces `soft_delete_transaction` to mark deleted recurring occurrences, and installs `get_skipped_recurring_occurrences` so the generator stops recreating them. Transactional and safe to re-run; no backfill | Core base and phase-4 mutations |
+| [email_alert_ingest.sql](./email_alert_ingest.sql) | Adds `transactions.needs_review` and `source_ref` (unique per user, including deleted rows), then includes the current `email_ingest.sql` (tables, RLS, `ingest` schema, NOLOGIN `email_ingest` role, `retry_email_alerts`). Transactional parts, safe to re-run; run with `psql` | Core base and email ingest setup |
 
 ## Applying upgrades
 

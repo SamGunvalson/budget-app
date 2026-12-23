@@ -22,6 +22,7 @@ const setupScripts = [
   'category_archiving.sql',
   'phase3_aggregations.sql',
   'phase4_mutations.sql',
+  'email_ingest.sql',
   'rls_complete.sql',
 ];
 const migrationScripts = [
@@ -30,6 +31,7 @@ const migrationScripts = [
   'asymmetric_transfer.sql',
   'card_statement_payments.sql',
   'custom_interval.sql',
+  'email_alert_ingest.sql',
   'partnership_hardening_rls.sql',
   'partnership_seen.sql',
   'recurring_group_new_children.sql',
@@ -151,6 +153,68 @@ test('skipped recurring occurrence upgrade matches fresh column and RPC', () => 
   assert.match(setup, /REVOKE EXECUTE[\s\S]*FROM PUBLIC, anon;/);
 });
 
+test('email ingest upgrade matches fresh columns/indexes and includes the current setup', () => {
+  const schema = readSqlFile('schema_create.sql');
+  const migration = readSqlFile('migrations/email_alert_ingest.sql');
+  assert.match(schema, /\n\s+needs_review\s+BOOLEAN\s+NOT NULL DEFAULT FALSE,/);
+  assert.match(schema, /\n\s+source_ref\s+TEXT\s+CHECK \(char_length\(source_ref\) BETWEEN 1 AND 200\),/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS needs_review BOOLEAN NOT NULL DEFAULT FALSE,/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS source_ref TEXT CHECK \(char_length\(source_ref\) BETWEEN 1 AND 200\);/);
+  for (const name of ['idx_transactions_source_ref', 'idx_transactions_needs_review']) {
+    const index = new RegExp(`CREATE (?:UNIQUE )?INDEX(?: IF NOT EXISTS)? ${name}\\s+ON transactions\\([^;]+;`);
+    const normalize = (sql) => sql.replace(' IF NOT EXISTS', '').replace(/\s+/g, ' ');
+    const base = schema.match(index)?.[0];
+    assert.ok(base, `Base schema missing ${name}`);
+    assert.equal(normalize(migration.match(index)?.[0] ?? ''), normalize(base), `${name} upgrade differs`);
+  }
+  // The unique source index must cover deleted rows so a deleted import is not re-created.
+  assert.match(schema, /idx_transactions_source_ref\s+ON transactions\(user_id, source_ref\) WHERE source_ref IS NOT NULL;/);
+  const include = migration.match(/^\\ir (.+)$/m)?.[1];
+  assert.equal(resolve(sqlDirectory, 'migrations', include), join(sqlDirectory, 'email_ingest.sql'));
+});
+
+test('email ingest policies are mirrored in complete RLS and the ingest API stays private', () => {
+  const setup = readSqlFile('email_ingest.sql');
+  const policies = setup.slice(
+    setup.indexOf('ALTER TABLE email_ingest_settings ENABLE ROW LEVEL SECURITY;'),
+    setup.indexOf('-- 3. Ingest schema'),
+  ).replace(/\n-- ─+\n?$/, '').trim();
+  assert.ok(policies.includes('CREATE POLICY'));
+  assert.ok(readSqlFile('rls_complete.sql').includes(policies), 'rls_complete.sql email ingest policies differ');
+  assert.doesNotMatch(policies, /IF NOT EXISTS/);
+  assert.doesNotMatch(policies, /ON email_ingest_log FOR (INSERT|UPDATE)/);
+
+  assert.match(setup, /REVOKE ALL ON SCHEMA ingest FROM PUBLIC;/);
+  assert.match(setup, /CREATE ROLE email_ingest NOLOGIN;/);
+  assert.match(setup, /REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ingest FROM PUBLIC;/);
+  const grants = [...setup.matchAll(/GRANT [^;]*? TO (\w+);/g)];
+  for (const [statement, role] of grants) {
+    if (/ingest\./.test(statement) || /SCHEMA ingest/.test(statement)) {
+      assert.equal(role, 'email_ingest', `ingest object granted to ${role}`);
+    }
+  }
+  assert.deepEqual(
+    grants.filter(([, role]) => role === 'email_ingest').map(([statement]) => statement.replace(/\s+/g, ' ')),
+    [
+      'GRANT USAGE ON SCHEMA ingest TO email_ingest;',
+      'GRANT EXECUTE ON FUNCTION ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[]) TO email_ingest;',
+      'GRANT EXECUTE ON FUNCTION ingest.record_email_event(uuid, text, text, text, text) TO email_ingest;',
+    ],
+  );
+  // Only the two entry points run as definer; helpers rely on their caller.
+  const definers = [...setup.matchAll(/CREATE OR REPLACE FUNCTION ([\w.]+)\([\s\S]*?\nAS \$\$/g)]
+    .filter(([body]) => /SECURITY DEFINER/.test(body)).map(([, name]) => name);
+  assert.deepEqual(definers, ['ingest.ingest_card_alert', 'ingest.record_email_event', 'public.retry_email_alerts']);
+  assert.match(setup, /retry_email_alerts[\s\S]*?v_user uuid := auth\.uid\(\);[\s\S]*?WHERE user_id = v_user/);
+  assert.match(setup, /REVOKE EXECUTE ON FUNCTION public\.retry_email_alerts\(\) FROM PUBLIC, anon;/);
+  assert.match(setup, /GRANT SELECT, DELETE ON email_ingest_log TO authenticated;/);
+  // Fresh installs grant all public tables after setup; the log must stay read/delete.
+  const grantsFile = readSqlFile('local/99_grants.sql');
+  const blanket = grantsFile.indexOf('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;');
+  const revoke = grantsFile.indexOf('REVOKE INSERT, UPDATE ON email_ingest_log FROM authenticated;');
+  assert.ok(blanket >= 0 && revoke > blanket, '99_grants must revoke log writes after the blanket grant');
+});
+
 test('fresh split setup and upgrade supply the same split soft-delete RPC', () => {
   const rpc = /CREATE OR REPLACE FUNCTION public\.soft_delete_split_expense\([\s\S]*?GRANT EXECUTE ON FUNCTION public\.soft_delete_split_expense\(uuid, uuid\) TO authenticated;/;
   const setup = readSqlFile('split_expenses.sql').match(rpc)?.[0];
@@ -195,7 +259,7 @@ test('sync integrity upgrade matches the fresh RPCs and timestamp triggers', () 
   }
 });
 
-function runInitializer(failAt) {
+function runInitializer(failAt, extraEnv = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'budget-sql-layout-'));
   const executable = join(directory, 'psql');
   const log = join(directory, 'calls.jsonl');
@@ -219,6 +283,8 @@ if (args.includes(process.env.SQL_TEST_FAIL_AT)) process.exit(7);
         AUTH_ADMIN_PASSWORD: 'fixture-auth-admin',
         SQL_TEST_LOG: log,
         SQL_TEST_FAIL_AT: failAt ? join(sqlDirectory, failAt) : '',
+        EMAIL_INGEST_PASSWORD: '',
+        ...extraEnv,
       },
     });
     assert.ifError(result.error);
@@ -245,6 +311,17 @@ test('initializer invokes psql in dependency order from an unrelated working dir
     assert.ok(args.includes('authenticator_password=fixture-authenticator'));
     assert.ok(args.includes('auth_admin_password=fixture-auth-admin'));
   }
+});
+
+test('initializer enables email ingest login only when its password is set', () => {
+  const result = runInitializer(undefined, { EMAIL_INGEST_PASSWORD: 'fixture-ingest' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.calls.length, applyOrder.length + 1);
+  const last = result.calls.at(-1);
+  assert.equal(last.at(-1), join(sqlDirectory, 'local/email_ingest_login.sql'));
+  assert.ok(last.includes('email_ingest_password=fixture-ingest'));
+  assert.ok(last.includes('ON_ERROR_STOP=1'));
+  assert.match(readSqlFile('local/email_ingest_login.sql'), /ALTER ROLE email_ingest LOGIN PASSWORD %L', :'email_ingest_password'\)\n\\gexec/);
 });
 
 test('initializer stops immediately when a setup script fails', () => {

@@ -227,11 +227,16 @@ expenses; liabilities add charges and subtract payments.
 | `recurring_occurrence_date` | DATE | Nullable; original schedule date, unchanged by date edits |
 | `amount_locked` | BOOLEAN | Required; default false; true once the user edits a generated statement payment's amount |
 | `occurrence_skipped` | BOOLEAN | Required; default false; set by `soft_delete_transaction` when a recurring occurrence is deleted, so it is not regenerated. Projection cleanup leaves it false |
+| `needs_review` | BOOLEAN | Required; default false; true for rows created automatically (email alerts) until the user reviews them |
+| `source_ref` | TEXT | Nullable; 1–200 chars; origin of an automatic row, `email:<gmail message id>` |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Default `now()` |
 | `deleted_at` | TIMESTAMPTZ | Nullable soft-delete timestamp |
 
 Live-row indexes cover user/date, category, account, transfer group, and
-user/month; there is also a user/status/date index. Recurring deduplication is
+user/month; there is also a user/status/date index. `(user_id, source_ref)` is unique where
+`source_ref` is not null, **including deleted rows**, so a deleted imported
+transaction is never re-imported. A partial `(user_id, transaction_date DESC)`
+index covers live rows with `needs_review`. Recurring deduplication is
 unique `(recurring_template_id, recurring_occurrence_date, account_id)` for
 live rows with non-null template and occurrence. Account ID permits two transfer
 legs for the same occurrence. The core base also includes the generation
@@ -409,6 +414,108 @@ add `partner_share` when the user paid and subtract it when the partner paid.
 For settlements, add `total_amount` when the user paid and subtract when the
 partner paid. See the [split service](../src/services/splitExpenses.js).
 
+### Email alert ingest
+
+Card-alert emails become transactions awaiting review. The ingest service
+(`server/ingest`) parses alerts and calls the `ingest` schema as the
+`email_ingest` role; see [email_ingest.sql](../sql_scripts/email_ingest.sql).
+Users only read and manage the three tables below.
+
+#### Table: `email_ingest_settings`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `user_id` | UUID | Primary key; FK to `auth.users`, cascade delete |
+| `enabled` | BOOLEAN | Required; default true |
+| `fallback_category_id` | UUID | Nullable; FK to categories, set NULL on delete; category for unmatched merchants |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Per-user opt-in: ingest refuses users with no row or `enabled = false`.
+Owner-only RLS for all operations; INSERT/UPDATE `WITH CHECK` also requires an
+owned `needs`/`wants`/`savings` fallback category (ingest creates expenses).
+
+#### Table: `alert_card_mappings`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
+| `issuer` | TEXT | Required; `^[a-z0-9_]{1,32}$`, e.g. `wellsfargo`, `capitalone` |
+| `card_last4` | TEXT | Required; four digits |
+| `account_id` | UUID | Required; FK to accounts, cascade delete |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Unique `(user_id, issuer, card_last4)`; account index. Owner-only RLS;
+INSERT/UPDATE `WITH CHECK` also requires an owned account.
+
+#### Table: `email_ingest_log`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
+| `message_id` | TEXT | Required; Gmail message id, `^[A-Za-z0-9_-]{1,128}$` |
+| `status` | TEXT | Required; `imported`, `unmapped_card`, `account_unavailable`, `rejected`, `skipped`, `failed` |
+| `reason` | TEXT | Nullable; at most 200 chars |
+| `issuer`, `card_last4` | TEXT | Nullable; same formats as mappings |
+| `amount` | BIGINT | Nullable; positive cents |
+| `transaction_date` | DATE | Nullable |
+| `merchant` | TEXT | Nullable; 1–200 chars |
+| `transaction_id` | UUID | Nullable; FK to transactions, set NULL on delete |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Unique `(user_id, message_id)`; indexes on `(user_id, created_at DESC)` and
+`transaction_id`. Stores parsed alert fields only, never email bodies.
+`rejected` means the sender failed Gmail's DKIM/DMARC verdict; `skipped` means
+an unsupported sender or non-purchase alert. RLS allows owners SELECT and
+DELETE only; there are no INSERT/UPDATE policies, so only the definer functions
+write it. API grants match: `email_ingest.sql` grants `authenticated` SELECT and
+DELETE, and `local/99_grants.sql` revokes the INSERT/UPDATE its blanket table
+grant adds on fresh installs.
+
+#### Ingest functions and role
+
+The `ingest` schema is not exposed by PostgREST; PUBLIC has no USAGE, and all
+its functions have PUBLIC execution revoked. `email_ingest` (created NOLOGIN;
+login is enabled at deployment) has schema USAGE and EXECUTE on exactly two
+fixed-search-path SECURITY DEFINER entry points, and no table privileges:
+
+- `ingest.ingest_card_alert(p_user_id UUID, p_message_id TEXT, p_issuer TEXT,
+  p_card_last4 TEXT, p_amount BIGINT, p_transaction_date DATE, p_merchant TEXT,
+  p_category_hints TEXT[] DEFAULT '{}')` returns JSONB
+  `{ status, duplicate, transaction_id }`. It requires an enabled settings row,
+  validates input (amount 1 cent–$100M, date within the past 366 and next 7
+  days, at most 20 hints), takes the owner's category advisory lock, and
+  returns the recorded outcome without changes when the message is already
+  logged (unless it was `skipped`/`failed`). Otherwise it maps the card to an
+  account (`unmapped_card` when none; `account_unavailable` when closed or
+  inactive), picks a category, inserts a `posted` expense with
+  `needs_review = true`, payee and description set to the merchant, and
+  `source_ref = 'email:' || message_id` (`ON CONFLICT DO NOTHING`), and upserts
+  the log row. If that source's transaction exists but was deleted, nothing
+  is created and the outcome is `skipped` ("deleted").
+- `ingest.record_email_event(p_user_id UUID, p_message_id TEXT, p_status TEXT,
+  p_reason TEXT DEFAULT NULL, p_issuer TEXT DEFAULT NULL)` returns void; logs a
+  `rejected`/`skipped`/`failed` email for an enabled user, keeping any existing row.
+
+Category choice: the category of the user's latest reviewed, non-transfer
+expense from the past two years whose payee or description has the same
+`ingest.merchant_key` (lowercase letters only, digits and punctuation removed;
+matches `normalizeMerchant().key` in the ingest service), in an active,
+unarchived needs/wants/savings category other than the fallback; else the first
+hint naming such a category; else the fallback. The fallback is the configured
+category when it is an active, unarchived needs/wants/savings category;
+otherwise the user's `Uncategorized` category (restored from archive, or
+created as a `wants` category), which is saved as the fallback only when none
+is configured.
+
+`retry_email_alerts()` returns the integer count imported. It requires
+authentication, takes the caller's advisory lock, and re-runs the import for
+the caller's `unmapped_card`/`account_unavailable` log rows (no hints). It is
+SECURITY DEFINER with fixed search path and explicit ownership
+(`user_id = auth.uid()`); execution is revoked from PUBLIC/anon and granted to
+authenticated.
+
 ## Aggregation and mutation contracts
 
 All aggregation and batched mutation functions below are SECURITY INVOKER,
@@ -530,7 +637,8 @@ and repairs.
 | [category_archiving.sql](../sql_scripts/category_archiving.sql) | Archive column/RPC/guards; after core base and updated-at migration |
 | [phase3_aggregations.sql](../sql_scripts/phase3_aggregations.sql) | Aggregation RPCs/helper/indexes; after required columns exist |
 | [phase4_mutations.sql](../sql_scripts/phase4_mutations.sql) | Batched writes, atomic transfer-leg updates, transaction deletion feed, skipped recurring occurrence feed, and closed-account guard; follows aggregation installation |
-| [rls_complete.sql](../sql_scripts/rls_complete.sql) | Drops/recreates complete policies; requires partnership/split tables too |
+| [email_ingest.sql](../sql_scripts/email_ingest.sql) | Re-runnable email ingest tables, policies, private `ingest` schema/functions, NOLOGIN `email_ingest` role, and `retry_email_alerts`; after phase-4 mutations |
+| [rls_complete.sql](../sql_scripts/rls_complete.sql) | Drops/recreates complete policies; requires partnership/split and email ingest tables too |
 | [migrations/recurring_occurrence_date.sql](../sql_scripts/migrations/recurring_occurrence_date.sql) | Existing-row backfill and dedup-index replacement; column and both indexes now in core base |
 | [migrations/transactions_soft_delete_rls.sql](../sql_scripts/migrations/transactions_soft_delete_rls.sql) | Repairs legacy transaction RLS and installs soft-delete RPC; effects in current core base |
 | [migrations/recurring_projection_cleanup.sql](../sql_scripts/migrations/recurring_projection_cleanup.sql) | Installs owner-scoped recurring cleanup RPC; included in current phase-4 mutations |
@@ -546,6 +654,7 @@ and repairs.
 | [migrations/sync_integrity.sql](../sql_scripts/migrations/sync_integrity.sql) | Server-stamped `updated_at` triggers on all synced tables, the incremental-pull index, `update_transfer_legs`, and `get_deleted_transaction_ids`; included in current updated-at and phase-4 scripts |
 | [migrations/recurring_skipped_occurrences.sql](../sql_scripts/migrations/recurring_skipped_occurrences.sql) | Adds transaction `occurrence_skipped`, marks it in `soft_delete_transaction`, and installs `get_skipped_recurring_occurrences`; folded into core base and phase-4 mutations. No backfill |
 | [migrations/partnership_hardening_rls.sql](../sql_scripts/migrations/partnership_hardening_rls.sql) | Pending-only partnership inserts, `partnerships_guard` trigger, one-active-partnership indexes, split payer/transaction checks; folded into split base and complete RLS |
+| [migrations/email_alert_ingest.sql](../sql_scripts/migrations/email_alert_ingest.sql) | Adds transaction `needs_review`/`source_ref` and their indexes, then includes `email_ingest.sql`; folded into core base and email ingest setup |
 
 The [local SQL README](../sql_scripts/local/README.md) documents local roles,
 auth helpers, default grants, initialization, and the legacy local-fix entrypoint
@@ -561,6 +670,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.13
+**Document version**: 3.14
 
-**Last updated**: 2026-11-30
+**Last updated**: 2026-12-23

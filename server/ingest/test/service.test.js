@@ -1,0 +1,312 @@
+// Ingest service logic with fakes for Gmail, the database and the state store.
+// No network, no database, no `pg` import.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { configProblems, loadConfig } from "../src/config.js";
+import { createGmailClient, HistoryExpiredError } from "../src/gmail.js";
+import { categoryHints } from "../src/hints.js";
+import {
+  buildAuthUrl,
+  createAccessTokenSource,
+  createPkce,
+  exchangeCode,
+  GMAIL_SCOPE,
+  parseRedirectInput,
+  ReauthorizeError,
+} from "../src/oauth.js";
+import { isHealthy, pollOnce } from "../src/worker.js";
+
+const fixture = (name) => readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), "utf8");
+const raw = (eml) => Buffer.from(eml, "utf8").toString("base64url");
+const LABEL = "Label_7";
+const USER = "4a1d9c62-8b7e-4f0a-9c3d-2e5f6a7b8c9d";
+
+function fakeGmail(messages, { history, historyError } = {}) {
+  const calls = { list: [], history: [], get: [] };
+  return {
+    calls,
+    findLabelId: async () => LABEL,
+    getHistoryId: async () => "900",
+    listLabelMessageIds: async (labelId, q) => {
+      calls.list.push({ labelId, q });
+      return Object.keys(messages);
+    },
+    listLabelHistory: async (labelId, start) => {
+      calls.history.push({ labelId, start });
+      if (historyError) throw historyError;
+      return history;
+    },
+    getRawMessage: async (id) => {
+      calls.get.push(id);
+      return messages[id] ?? null;
+    },
+  };
+}
+
+function fakeDb({ ingestError } = {}) {
+  const calls = { ingest: [], events: [] };
+  return {
+    calls,
+    ingestAlert: async (a) => {
+      calls.ingest.push(a);
+      if (ingestError) throw ingestError;
+      return { status: "imported", duplicate: false, transaction_id: "t1" };
+    },
+    recordEvent: async (e) => {
+      calls.events.push(e);
+    },
+  };
+}
+
+function fakeStore(initial = {}) {
+  let state = initial;
+  return {
+    loadState: () => state,
+    saveState: (s) => {
+      state = s;
+    },
+    get state() {
+      return state;
+    },
+  };
+}
+
+const config = { gmailLabel: "budget-alerts", initialLookbackDays: 3, pollSeconds: 60 };
+const labelled = (eml) => ({ labelIds: [LABEL, "INBOX"], raw: raw(eml), sizeEstimate: eml.length });
+
+// ── Worker ─────────────────────────────────────────────────────────────────
+
+test("first poll scans the label, imports alerts and saves the history position", async () => {
+  const gmail = fakeGmail({ "18c1": labelled(fixture("wellsfargo-purchase.eml")), "18c2": labelled(fixture("capitalone-purchase.eml")) });
+  const db = fakeDb();
+  const store = fakeStore();
+  const result = await pollOnce({ gmail, db, store, config });
+
+  assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:3d" }]);
+  assert.equal(result.processed, 2);
+  assert.deepEqual(result.outcomes, { imported: 2 });
+  assert.deepEqual(db.calls.ingest[0], {
+    messageId: "18c1",
+    issuer: "wellsfargo",
+    cardLast4: "1234",
+    amountCents: 136234,
+    transactionDate: "2026-12-22",
+    merchant: "The Home Depot",
+    hints: ["Home Improvement", "Home Maintenance", "Home", "Household"],
+  });
+  assert.equal(db.calls.ingest[1].hints[0], "Dining Out");
+  assert.equal(store.state.historyId, "900");
+  assert.ok(store.state.lastSuccessAt);
+});
+
+test("later polls read label history and skip anything without the label", async () => {
+  const gmail = fakeGmail(
+    { a1: { labelIds: ["INBOX"], raw: raw(fixture("wellsfargo-purchase.eml")), sizeEstimate: 10 } },
+    { history: { ids: ["a1", "missing"], historyId: "950" } },
+  );
+  const db = fakeDb();
+  const store = fakeStore({ historyId: "900" });
+  const result = await pollOnce({ gmail, db, store, config });
+
+  assert.deepEqual(gmail.calls.history, [{ labelId: LABEL, start: "900" }]);
+  assert.deepEqual(result.outcomes, { not_labelled: 1, gone: 1 });
+  assert.equal(db.calls.ingest.length + db.calls.events.length, 0);
+  assert.equal(store.state.historyId, "950");
+});
+
+test("expired history position falls back to a 7-day label scan", async () => {
+  const gmail = fakeGmail({}, { historyError: new HistoryExpiredError() });
+  const store = fakeStore({ historyId: "1" });
+  await pollOnce({ gmail, db: fakeDb(), store, config });
+  assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:7d" }]);
+  assert.equal(store.state.historyId, "900");
+});
+
+test("non-alerts and spoofed alerts are logged, not imported", async () => {
+  const spoofed = fixture("wellsfargo-purchase.eml").replace("dkim=pass", "dkim=fail");
+  const other = fixture("capitalone-purchase.eml").replace(/capitalone@notification\.capitalone\.com/, "news@shop.example");
+  const gmail = fakeGmail({ b1: labelled(spoofed), b2: labelled(other), b3: labelled("not an email at all") });
+  const db = fakeDb();
+  await pollOnce({ gmail, db, store: fakeStore(), config });
+  assert.equal(db.calls.ingest.length, 0);
+  assert.deepEqual(db.calls.events, [
+    { messageId: "b1", status: "rejected", reason: "sender_not_authenticated", issuer: "wellsfargo" },
+    { messageId: "b2", status: "skipped", reason: "unsupported_sender", issuer: undefined },
+    { messageId: "b3", status: "skipped", reason: "unsupported_sender", issuer: undefined },
+  ]);
+});
+
+test("an alert the database rejects as invalid is logged and the poll continues", async () => {
+  const gmail = fakeGmail({ c1: labelled(fixture("capitalone-purchase.eml")) });
+  const db = fakeDb({ ingestError: Object.assign(new Error("Invalid card alert."), { code: "22023" }) });
+  const store = fakeStore();
+  const result = await pollOnce({ gmail, db, store, config });
+  assert.deepEqual(result.outcomes, { failed: 1 });
+  assert.deepEqual(db.calls.events, [{ messageId: "c1", status: "failed", reason: "invalid_alert", issuer: "capitalone" }]);
+  assert.equal(store.state.historyId, "900");
+});
+
+test("a database outage stops the poll without advancing the history position", async () => {
+  const gmail = fakeGmail({ d1: labelled(fixture("capitalone-purchase.eml")) });
+  const db = fakeDb({ ingestError: Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" }) });
+  const store = fakeStore({ historyId: "800" });
+  gmail.listLabelHistory = async () => ({ ids: ["d1"], historyId: "950" });
+  await assert.rejects(pollOnce({ gmail, db, store, config }), /connection refused/);
+  assert.equal(store.state.historyId, "800");
+});
+
+test("oversized messages are not parsed", async () => {
+  const gmail = fakeGmail({ e1: { labelIds: [LABEL], raw: "", sizeEstimate: 5 * 1024 * 1024 } });
+  const db = fakeDb();
+  await pollOnce({ gmail, db, store: fakeStore(), config });
+  assert.deepEqual(db.calls.events, [{ messageId: "e1", status: "failed", reason: "message_too_large" }]);
+});
+
+test("health requires a recent successful poll", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  assert.equal(isHealthy({}, 60, now), false);
+  assert.equal(isHealthy({ lastSuccessAt: "2026-12-23T11:55:00Z" }, 60, now), true);
+  assert.equal(isHealthy({ lastSuccessAt: "2026-12-23T11:40:00Z" }, 60, now), false);
+});
+
+// ── Gmail client ───────────────────────────────────────────────────────────
+
+function fakeFetch(routes) {
+  const seen = [];
+  const impl = async (url, init) => {
+    const u = new URL(url);
+    seen.push({ path: u.pathname.replace("/gmail/v1/users/me", ""), params: u.searchParams, auth: init?.headers?.Authorization });
+    const route = routes.shift();
+    return { ok: route.status < 400, status: route.status, json: async () => route.body };
+  };
+  impl.seen = seen;
+  return impl;
+}
+
+const staticTokens = () => {
+  let n = 0;
+  return { get: async () => `tok${n}`, invalidate: () => { n += 1; } };
+};
+
+test("history listing filters to the label and follows pages", async () => {
+  const fetchImpl = fakeFetch([
+    { status: 200, body: { history: [{ messagesAdded: [{ message: { id: "m1", labelIds: [LABEL] } }, { message: { id: "m2", labelIds: ["INBOX"] } }] }], nextPageToken: "p2", historyId: "10" } },
+    { status: 200, body: { history: [{ labelsAdded: [{ message: { id: "m3" }, labelIds: [LABEL] }] }], historyId: "12" } },
+  ]);
+  const gmail = createGmailClient({ tokens: staticTokens(), fetchImpl });
+  const result = await gmail.listLabelHistory(LABEL, "5");
+  assert.deepEqual(result, { ids: ["m1", "m3"], historyId: "12" });
+  assert.equal(fetchImpl.seen[0].params.get("labelId"), LABEL);
+  assert.deepEqual(fetchImpl.seen[0].params.getAll("historyTypes"), ["messageAdded", "labelAdded"]);
+  assert.equal(fetchImpl.seen[1].params.get("pageToken"), "p2");
+});
+
+test("expired history maps to HistoryExpiredError; 401 refreshes the token once", async () => {
+  const expired = createGmailClient({ tokens: staticTokens(), fetchImpl: fakeFetch([{ status: 404, body: {} }]) });
+  await assert.rejects(expired.listLabelHistory(LABEL, "1"), HistoryExpiredError);
+
+  const fetchImpl = fakeFetch([{ status: 401, body: {} }, { status: 200, body: { historyId: "77" } }]);
+  const gmail = createGmailClient({ tokens: staticTokens(), fetchImpl });
+  assert.equal(await gmail.getHistoryId(), "77");
+  assert.deepEqual(fetchImpl.seen.map((s) => s.auth), ["Bearer tok0", "Bearer tok1"]);
+});
+
+test("missing label gives a clear error", async () => {
+  const gmail = createGmailClient({ tokens: staticTokens(), fetchImpl: fakeFetch([{ status: 200, body: { labels: [{ id: "X", name: "Other" }] } }]) });
+  await assert.rejects(gmail.findLabelId("budget-alerts"), /label "budget-alerts" was not found/);
+});
+
+// ── OAuth ──────────────────────────────────────────────────────────────────
+
+test("auth URL asks for read-only Gmail with PKCE and offline access", () => {
+  const { challenge, state } = createPkce();
+  const url = new URL(buildAuthUrl({ clientId: "cid", redirectUri: "http://127.0.0.1:8765", challenge, state }));
+  assert.equal(url.searchParams.get("scope"), GMAIL_SCOPE);
+  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(url.searchParams.get("access_type"), "offline");
+  assert.equal(url.searchParams.get("state"), state);
+});
+
+test("pasted redirect address yields the code only for the matching attempt", () => {
+  assert.equal(parseRedirectInput("http://127.0.0.1:8765/?state=s1&code=abc&scope=x", "s1"), "abc");
+  assert.equal(parseRedirectInput("  rawcode  ", "s1"), "rawcode");
+  assert.throws(() => parseRedirectInput("http://127.0.0.1:8765/?state=other&code=abc", "s1"), /different sign-in/);
+  assert.throws(() => parseRedirectInput("http://127.0.0.1:8765/?error=access_denied&state=s1", "s1"), /access_denied/);
+});
+
+test("code exchange requires a refresh token and the Gmail scope", async () => {
+  const reply = (body) => async () => ({ ok: true, status: 200, json: async () => body });
+  const args = { clientId: "c", clientSecret: "s", redirectUri: "r", code: "x", verifier: "v" };
+  assert.deepEqual(
+    await exchangeCode({ ...args, fetchImpl: reply({ refresh_token: "rt", scope: GMAIL_SCOPE }) }),
+    { refresh_token: "rt", scope: GMAIL_SCOPE },
+  );
+  await assert.rejects(exchangeCode({ ...args, fetchImpl: reply({ scope: GMAIL_SCOPE }) }), /refresh token/);
+  await assert.rejects(exchangeCode({ ...args, fetchImpl: reply({ refresh_token: "rt", scope: "openid" }) }), /not granted/);
+});
+
+test("access tokens are cached, and a revoked grant asks to re-authorize", async () => {
+  let calls = 0;
+  let now = 0;
+  const source = createAccessTokenSource({
+    clientId: "c",
+    clientSecret: "s",
+    loadToken: () => ({ refresh_token: "rt" }),
+    now: () => now,
+    fetchImpl: async () => {
+      calls += 1;
+      return { ok: true, status: 200, json: async () => ({ access_token: `a${calls}`, expires_in: 3600 }) };
+    },
+  });
+  assert.equal(await source.get(), "a1");
+  assert.equal(await source.get(), "a1");
+  now = 3600 * 1000;
+  assert.equal(await source.get(), "a2");
+
+  const revoked = createAccessTokenSource({
+    clientId: "c",
+    clientSecret: "s",
+    loadToken: () => ({ refresh_token: "rt" }),
+    fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: "invalid_grant" }) }),
+  });
+  await assert.rejects(revoked.get(), ReauthorizeError);
+  const missing = createAccessTokenSource({ clientId: "c", clientSecret: "s", loadToken: () => null });
+  await assert.rejects(missing.get(), ReauthorizeError);
+});
+
+// ── Hints and config ───────────────────────────────────────────────────────
+
+test("category hints prefer the most specific keyword", () => {
+  assert.deepEqual(categoryHints("Uber Eats").slice(0, 2), ["Dining Out", "Restaurants"]);
+  assert.equal(categoryHints("UBER *TRIP").includes("Transportation"), true);
+  assert.equal(categoryHints("Uber").includes("Dining Out"), false);
+  assert.deepEqual(categoryHints("Barnes Noble"), []);
+  assert.deepEqual(categoryHints(""), []);
+  assert.ok(categoryHints("SQ *BLUE BOTTLE COFFEE").includes("Dining Out"));
+});
+
+test("config validation names what is missing", () => {
+  const empty = loadConfig({});
+  assert.equal(empty.gmailLabel, "budget-alerts");
+  assert.equal(empty.pollSeconds, 60);
+  assert.deepEqual(configProblems(empty, { database: true, google: true, user: true }), [
+    "GOOGLE_CLIENT_ID is required",
+    "GOOGLE_CLIENT_SECRET is required",
+    "DATABASE_URL is required",
+    "INGEST_USER_ID must be your budget app user id (a UUID)",
+  ]);
+  const full = loadConfig({
+    DATABASE_URL: "postgres://x",
+    INGEST_USER_ID: USER.toUpperCase(),
+    GOOGLE_CLIENT_ID: "c",
+    GOOGLE_CLIENT_SECRET: "s",
+    POLL_INTERVAL_SECONDS: "1",
+  });
+  assert.equal(full.pollSeconds, 15);
+  assert.equal(full.userId, USER);
+  assert.deepEqual(configProblems(full, { database: true, google: true, user: true }), []);
+});

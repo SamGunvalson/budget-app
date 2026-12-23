@@ -18,3 +18,12 @@ while IFS= read -r script || [ -n "$script" ]; do
     --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
     --file "$SQL_DIR/$script"
 done < "$SQL_DIR/local/apply_order.txt"
+
+# Optional: let the email ingest service log in (see server/ingest/README.md).
+if [ -n "${EMAIL_INGEST_PASSWORD:-}" ]; then
+  printf 'Applying %s\n' local/email_ingest_login.sql
+  psql -X -v ON_ERROR_STOP=1 \
+    -v email_ingest_password="$EMAIL_INGEST_PASSWORD" \
+    --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+    --file "$SQL_DIR/local/email_ingest_login.sql"
+fi

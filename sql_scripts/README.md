@@ -8,7 +8,7 @@ are already represented in the current setup scripts.
 
 The [local initializer](./local/init.sh) applies
 [`local/apply_order.txt`](./local/apply_order.txt) on an empty volume: local
-roles/auth compatibility first, these seven setup scripts in order, then grants:
+roles/auth compatibility first, these eight setup scripts in order, then grants:
 
 1. [schema_create.sql](./schema_create.sql) - seven core tables,
    indexes, initial policies, and transaction soft-delete RPC.
@@ -23,7 +23,10 @@ roles/auth compatibility first, these seven setup scripts in order, then grants:
 6. [phase4_mutations.sql](./phase4_mutations.sql) - batched
    writes, atomic transfer edits, the sync deletion feed, and the
    closed-account insert guard.
-7. [rls_complete.sql](./rls_complete.sql) - complete policy
+7. [email_ingest.sql](./email_ingest.sql) - card-alert email ingest:
+   settings, card mappings, ingest log, the private `ingest` schema and
+   NOLOGIN `email_ingest` role, and `retry_email_alerts`. Re-runnable.
+8. [rls_complete.sql](./rls_complete.sql) - complete policy
    definitions, after all referenced tables exist.
 
 The two base CREATE scripts are **not re-runnable**. Do not run all SQL files
