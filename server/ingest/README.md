@@ -95,6 +95,12 @@ Imported transactions are counted right away and flagged for review. They
 appear under **Transactions → Imported**, where editing one or choosing
 **Mark reviewed** clears the flag.
 
+You can still import the bank's CSV. A row that matches an emailed transaction
+(same account and amount, dates within 3 days) is listed as a possible duplicate
+and skipped by default, so the emailed one and your edits stay. If the final
+charge differs from the alert, such as a restaurant tip, the amounts don't
+match and both appear.
+
 ### 5. Authorize Gmail (once)
 
 ```bash

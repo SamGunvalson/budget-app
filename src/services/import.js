@@ -395,23 +395,111 @@ export function detectTransferPairs(validRows, categories) {
   return pairs;
 }
 
+// A card alert carries the purchase date; the bank's CSV may carry the posting
+// date, so the same purchase can be a few days apart.
+const EMAIL_MATCH_DAYS = 3;
+const DAY_MS = 86_400_000;
+
+/** YYYY-MM-DD → whole day number, independent of time zone and DST. */
+function dayNumber(dateStr) {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  return Date.UTC(year, month - 1, day) / DAY_MS;
+}
+
+function shiftDate(dateStr, days) {
+  return new Date((dayNumber(dateStr) + days) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function merchantWords(tx) {
+  const text = `${tx.payee || ""} ${tx.description || ""}`.toLowerCase();
+  return new Set(text.match(/[a-z]{4,}/g) || []);
+}
+
 /**
- * Check for potential duplicate transactions (same date + similar amount).
+ * Pair CSV rows with transactions created from card-alert emails: same
+ * account, amount and direction, within EMAIL_MATCH_DAYS. Each emailed
+ * transaction covers at most one CSV row, so when two equal purchases
+ * have one alert between them, the second is still imported.
+ *
+ * The strongest evidence claims first: shared merchant word and same date,
+ * then shared merchant word, then same date, then anything in the window.
+ *
+ * @returns {Map<object, object>} CSV row → emailed transaction
+ */
+function matchEmailedTransactions(rows, emailed) {
+  const byDate = (a, b) =>
+    a.transaction_date.localeCompare(b.transaction_date);
+  const keyOf = (tx) => `${tx.account_id}|${tx.amount}|${Boolean(tx.is_income)}`;
+  const emailedByKey = new Map();
+  for (const candidate of [...emailed].sort(byDate)) {
+    const entry = {
+      tx: candidate,
+      day: dayNumber(candidate.transaction_date),
+      words: merchantWords(candidate),
+    };
+    const key = keyOf(candidate);
+    if (emailedByKey.has(key)) emailedByKey.get(key).push(entry);
+    else emailedByKey.set(key, [entry]);
+  }
+
+  const matches = new Map();
+  const claimed = new Set();
+  const pending = rows
+    .filter((row) => emailedByKey.has(keyOf(row)))
+    .sort(byDate)
+    .map((row) => ({
+      row,
+      day: dayNumber(row.transaction_date),
+      words: merchantWords(row),
+    }));
+
+  const passes = [
+    { sameMerchant: true, maxDays: 0 },
+    { sameMerchant: true, maxDays: EMAIL_MATCH_DAYS },
+    { sameMerchant: false, maxDays: 0 },
+    { sameMerchant: false, maxDays: EMAIL_MATCH_DAYS },
+  ];
+  for (const { sameMerchant, maxDays } of passes) {
+    for (const { row, day, words } of pending) {
+      if (matches.has(row)) continue;
+      // Both sides are in date order, so taking the earliest candidate leaves
+      // later ones free for later rows.
+      const match = emailedByKey.get(keyOf(row)).find(
+        (entry) =>
+          !claimed.has(entry.tx) &&
+          Math.abs(entry.day - day) <= maxDays &&
+          (!sameMerchant || [...words].some((word) => entry.words.has(word))),
+      );
+      if (match) {
+        matches.set(row, match.tx);
+        claimed.add(match.tx);
+      }
+    }
+  }
+  return matches;
+}
+
+/**
+ * Check for potential duplicate transactions: an existing transaction with the
+ * same date and amount, or one created from a card-alert email for the same
+ * purchase (see matchEmailedTransactions).
  *
  * @param {object[]} transactions - Transactions to check
- * @param {{ month?: number, year?: number }} dateRange - Optional range filter
- * @returns {Promise<object[]>} Array of { rowIndex, existingTransaction } for possible dupes
+ * @returns {Promise<object[]>} Array of { rowIndex, existingTransaction, fromEmail }
+ *   for possible dupes, in the order of `transactions`
  * @throws {Error} if existing transactions cannot be read — callers must not
  *   treat a failed check as "no duplicates".
  */
 export async function checkDuplicates(transactions) {
-  if (!transactions.length) return [];
+  const dated = transactions.filter((t) => t.transaction_date);
+  if (!dated.length) return [];
 
   // Get date range from the transactions to narrow the DB query
-  const dates = transactions.map((t) => t.transaction_date).filter(Boolean);
-  if (!dates.length) return [];
-  const minDate = dates.sort()[0];
-  const maxDate = dates.sort().reverse()[0];
+  const dates = dated.map((t) => t.transaction_date).sort();
+  const minDate = shiftDate(dates[0], -EMAIL_MATCH_DAYS);
+  const maxDate = shiftDate(dates[dates.length - 1], EMAIL_MATCH_DAYS);
 
   // Paginate to avoid PostgREST's 1000-row max-rows limit.
   const PAGE_SIZE = 1000;
@@ -422,7 +510,9 @@ export async function checkDuplicates(transactions) {
   while (hasMore) {
     const { data, error } = await db
       .from("transactions")
-      .select("id, amount, transaction_date, description")
+      .select(
+        "id, amount, transaction_date, description, payee, account_id, is_income, source_ref",
+      )
       .is("deleted_at", null)
       .gte("transaction_date", minDate)
       .lte("transaction_date", maxDate)
@@ -443,16 +533,35 @@ export async function checkDuplicates(transactions) {
 
   if (!existing.length) return [];
 
+  const isEmailed = (tx) => Boolean(tx.source_ref?.startsWith("email:"));
+  const sameDateAndAmount = (e, tx) =>
+    e.transaction_date === tx.transaction_date && e.amount === tx.amount;
+
+  // A row already in the same account from an earlier import or manual entry
+  // must not use up an emailed transaction that belongs to another row.
+  const others = existing.filter((e) => !isEmailed(e));
+  const unexplained = dated.filter(
+    (tx) =>
+      !others.some(
+        (e) => sameDateAndAmount(e, tx) && e.account_id === tx.account_id,
+      ),
+  );
+  const emailMatches = matchEmailedTransactions(
+    unexplained,
+    existing.filter(isEmailed),
+  );
+  const claimed = new Set(emailMatches.values());
+  const unclaimed = existing.filter((e) => !claimed.has(e));
+
   const duplicates = [];
   transactions.forEach((tx) => {
-    const match = existing.find(
-      (e) =>
-        e.transaction_date === tx.transaction_date && e.amount === tx.amount,
-    );
+    const emailed = emailMatches.get(tx);
+    const match = emailed || unclaimed.find((e) => sameDateAndAmount(e, tx));
     if (match) {
       duplicates.push({
         rowIndex: tx._rowIndex,
         existingTransaction: match,
+        fromEmail: isEmailed(match),
       });
     }
   });
