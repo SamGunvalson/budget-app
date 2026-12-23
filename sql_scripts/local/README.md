@@ -60,5 +60,11 @@ The checks use two test users and roll back all fixtures. They cover live-row
 visibility, ownership enforcement, authenticated RPC grants, soft deletes,
 repeat/missing-ID calls, and preservation of existing owner-only hard deletes.
 
+Run [`tests/partnerships_rls.sql`](tests/partnerships_rls.sql) and
+[`tests/email_ingest.sql`](tests/email_ingest.sql) the same way. The email ingest
+checks cover the `email_ingest` role's privileges, opt-in, user isolation,
+duplicates, retries, category choice, and the review flag. The deployment smoke
+test (`scripts/test-selfhost.test.js`) runs all three.
+
 See the [SQL setup guide](../README.md) for the current shared scripts and the
 [historical migration guide](../migrations/README.md) for manual upgrades.

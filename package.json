@@ -53,6 +53,7 @@
     "vite-plugin-pwa": "^1.2.0"
   },
   "overrides": {
+    "plist": "^5.0.1",
     "serialize-javascript": "7.1.4",
     "tar": "^8.0.4",
     "unzipper": "^0.12.5"

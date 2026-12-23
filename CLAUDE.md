@@ -15,8 +15,39 @@ file so every AI tool reads the same rules. Do not duplicate them here.
   `docs/SETUP_GUIDE.md` → *Sample data for development*. You may use it without
   asking, but only against a local dev server. If sign-in fails, the stack may
   not be seeded yet: say so and don't guess other credentials.
-- Auth-service, self-host smoke, and RLS tests need Docker/PostgreSQL. Do not run
-  them unless asked; say they were not run.
+- Docker/PostgreSQL tests are pre-approved: run them without asking whenever a
+  change touches SQL, RLS, `server/`, or deployment files. See
+  *Docker and database tests* below. If you skip one, say it was not run.
+
+### Docker and database tests
+
+Docker runs inside the dev container. You may build images, start disposable
+containers, and query or modify the databases inside them.
+
+- `npm --prefix server/auth test` — starts its own throwaway PostgreSQL.
+- `npm --prefix server/ingest test` — no database needed.
+- Self-host smoke and RLS tests — build the images from the current checkout,
+  then run the test, which creates and removes its own Compose project:
+
+  ```bash
+  docker build -t thewarguy/budget-app-db:selfhost-test ./sql_scripts
+  docker build -t thewarguy/budget-app-auth:selfhost-test ./server/auth
+  docker build -t thewarguy/budget-app:selfhost-test .
+  node --test scripts/test-selfhost.test.js
+  ```
+
+- For ad hoc SQL checks, run a `budget-app-db:selfhost-test` container with a
+  unique `budget-test-*` name, throwaway passwords, and no named volume.
+- For SQL changes, test both a fresh install and the upgrade path: initialize
+  from `main`'s SQL, then apply the new migration.
+
+Limits:
+
+- Never test against, stop, or change the `budget-app` Compose project or its
+  `budget-app_budget-db-data` volume. It may hold real data.
+- Remove only the containers and volumes you created. Never run
+  `docker system prune`, `docker volume prune`, or similar.
+- Never push images or read `.env*` files.
 
 ## Keeping context small
 
