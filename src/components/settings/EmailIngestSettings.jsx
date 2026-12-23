@@ -201,8 +201,8 @@ export default function EmailIngestSettings() {
             </p>
           </div>
 
-          {/* Card mappings */}
-          <div>
+          {/* Card mappings. The form's columns follow this card's width, not the screen's. */}
+          <div className="@container">
             <h3 className="mb-2 text-sm font-semibold text-stone-800 dark:text-stone-200">Cards</h3>
             {mappings.length === 0 ? (
               <p className="mb-3 text-sm text-stone-500 dark:text-stone-400">
@@ -229,7 +229,7 @@ export default function EmailIngestSettings() {
                 ))}
               </ul>
             )}
-            <form onSubmit={handleAddMapping} className="grid gap-2 sm:grid-cols-[1fr_6rem_1fr_auto] sm:items-end">
+            <form onSubmit={handleAddMapping} className="grid items-end gap-2 @xs:grid-cols-[minmax(0,1fr)_7rem] @lg:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)_auto]">
               <div>
                 <label htmlFor="ingest-issuer" className={labelClass}>Bank</label>
                 <select

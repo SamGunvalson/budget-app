@@ -898,6 +898,7 @@ export default function TransactionsPage() {
               (importedCount > 0 || reviewImported) && {
                 key: 'imported', label: 'Imported', to: '/app/transactions?review=imported', active: reviewImported,
               },
+            // The active tab is light in dark mode, so its count keeps the light colors.
             ].filter(Boolean).map((tab) => (
               <Link
                 key={tab.key}
@@ -911,12 +912,12 @@ export default function TransactionsPage() {
               >
                 {tab.label}
                 {tab.key === 'pending' && pendingCount > 0 && (
-                  <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                  <span className={`rounded-full bg-amber-100 px-1.5 text-[11px] font-bold text-amber-800 ${tab.active ? '' : 'dark:bg-amber-900/50 dark:text-amber-300'}`}>
                     {pendingCount > 99 ? '99+' : pendingCount}
                   </span>
                 )}
                 {tab.key === 'imported' && importedCount > 0 && (
-                  <span className="rounded-full bg-sky-100 px-1.5 text-[11px] font-bold text-sky-800 dark:bg-sky-900/50 dark:text-sky-300">
+                  <span className={`rounded-full bg-sky-100 px-1.5 text-[11px] font-bold text-sky-800 ${tab.active ? '' : 'dark:bg-sky-900/50 dark:text-sky-300'}`}>
                     {importedCount > 99 ? '99+' : importedCount}
                   </span>
                 )}

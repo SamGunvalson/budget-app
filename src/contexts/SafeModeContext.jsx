@@ -86,13 +86,15 @@ export function SafeModeProvider({ children }) {
 
   const toggleSafeMode = useCallback(async () => {
     const next = !isSafeMode;
+    // Flag first, as in load(): the re-render this triggers must already mask.
+    setSafeModeEnabled(next, seed);
     setPref({ userId, enabled: next });
     try {
       await setUserPreference(PREF_KEY, { enabled: next });
     } catch (err) {
       console.error('Failed to persist safe-mode preference:', err);
     }
-  }, [isSafeMode, userId]);
+  }, [isSafeMode, userId, seed]);
 
   return (
     <SafeModeContext.Provider value={{ isSafeMode, toggleSafeMode, isReady }}>
