@@ -198,8 +198,16 @@ Run these from the Unraid web terminal (**>_** icon) or over SSH. Plain
    **Migrations that include other files** (they contain a `\ir` line, such as
    `migrations/email_alert_ingest.sql`) must run with `-f` from the image path:
    piped input resolves the include against the wrong directory. For an
-   unreleased branch, copy the whole `sql_scripts/` folder and pass
-   `-f` with its `migrations/` path inside the container instead of piping.
+   unreleased branch, copy the whole `sql_scripts/` folder to the server, then
+   into the container, and run it from there:
+
+   ```bash
+   docker cp /mnt/user/appdata/budget-app/sql_scripts "$DB":/tmp/branch_sql
+   docker exec "$DB" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+     -f /tmp/branch_sql/migrations/email_alert_ingest.sql
+   docker exec "$DB" rm -rf /tmp/branch_sql
+   ```
+
    Re-running `rls_complete.sql` also requires that migration first, because
    it covers the email ingest tables.
 

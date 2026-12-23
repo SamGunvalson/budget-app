@@ -1,13 +1,13 @@
 // Ingest service commands:
 //   authorize        one-time Google sign-in; stores a refresh token in DATA_DIR
 //   check            verify Gmail access, the label and the database connection
-//   once             run a single poll and exit
+//   once [--days N]  run a single poll and exit; --days re-reads the last N days
 //   parse <file.eml> parse a saved email offline (no Gmail, no database)
 //   health           exit 0 when the last poll succeeded recently (Docker health check)
 
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { configProblems, loadConfig } from "./config.js";
+import { configProblems, loadConfig, parseRescanDays, userStatusProblem } from "./config.js";
 import { createLogger } from "./log.js";
 import { parseEmail } from "./mime.js";
 import { parseAlert } from "./parsers/index.js";
@@ -77,27 +77,30 @@ async function check({ database = true } = {}) {
   console.log(`Gmail: OK, label "${config.gmailLabel}" found.`);
   if (database) {
     const pg = (await import("pg")).default;
-    const client = new pg.Client({ connectionString: config.databaseUrl });
-    await client.connect();
+    const { createDb, poolOptions } = await import("./db.js");
+    const pool = new pg.Pool(poolOptions(config.databaseUrl, 1));
     try {
-      const { rows } = await client.query(
+      const { rows } = await pool.query(
         "SELECT has_function_privilege('ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[])', 'EXECUTE') AS ok",
       );
       if (!rows[0]?.ok) throw new Error("connected, but this role cannot run ingest.ingest_card_alert");
-      console.log("Database: OK.");
+      const problem = userStatusProblem(await createDb(pool, config.userId).userStatus());
+      if (problem) throw new Error(problem);
+      console.log("Database: OK, email import is on for this user.");
     } finally {
-      await client.end();
+      await pool.end();
     }
   }
 }
 
-async function once() {
+async function once(args) {
+  const rescanDays = parseRescanDays(args);
   requireConfig({ google: true, database: true, user: true });
   const pg = (await import("pg")).default;
-  const { createDb } = await import("./db.js");
+  const { createDb, poolOptions } = await import("./db.js");
   const { createGmailClient } = await import("./gmail.js");
   const { pollOnce } = await import("./worker.js");
-  const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 1 });
+  const pool = new pg.Pool(poolOptions(config.databaseUrl, 1));
   try {
     const tokens = createAccessTokenSource({
       clientId: config.googleClientId,
@@ -110,6 +113,7 @@ async function once() {
       store,
       config,
       log: createLogger(config.logLevel),
+      rescanDays,
     });
     console.log(`Processed ${result.processed} message(s): ${JSON.stringify(result.outcomes)}`);
   } finally {
@@ -131,10 +135,10 @@ function health() {
   process.exit(isHealthy(store.loadState(), config.pollSeconds) ? 0 : 1);
 }
 
-const commands = { authorize, check: () => check(), once, parse: () => parse(args[0]), health };
+const commands = { authorize, check: () => check(), once: () => once(args), parse: () => parse(args[0]), health };
 const run = commands[command];
 if (!run) {
-  console.error("Commands: authorize | check | once | parse <file.eml> | health");
+  console.error("Commands: authorize | check | once [--days N] | parse <file.eml> | health");
   process.exit(1);
 }
 try {

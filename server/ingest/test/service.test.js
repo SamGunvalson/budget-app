@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { configProblems, loadConfig } from "../src/config.js";
+import { configProblems, loadConfig, parseRescanDays, userStatusProblem } from "../src/config.js";
+import { createDb, poolOptions } from "../src/db.js";
 import { createGmailClient, HistoryExpiredError } from "../src/gmail.js";
 import { categoryHints } from "../src/hints.js";
 import {
@@ -93,9 +94,9 @@ test("first poll scans the label, imports alerts and saves the history position"
     messageId: "18c1",
     issuer: "wellsfargo",
     cardLast4: "1234",
-    amountCents: 136234,
-    transactionDate: "2026-12-22",
-    merchant: "The Home Depot",
+    amountCents: 123456,
+    transactionDate: "2026-01-15",
+    merchant: "Example Hardware",
     hints: ["Home Improvement", "Home Maintenance", "Home", "Household"],
   });
   assert.equal(db.calls.ingest[1].hints[0], "Dining Out");
@@ -124,6 +125,44 @@ test("expired history position falls back to a 7-day label scan", async () => {
   await pollOnce({ gmail, db: fakeDb(), store, config });
   assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:7d" }]);
   assert.equal(store.state.historyId, "900");
+});
+
+const daysAgo = (n) => new Date(Date.now() - n * 86_400_000 + 60_000).toISOString();
+
+test("recovery from an expired position covers the whole outage", async () => {
+  const gmail = fakeGmail({}, { historyError: new HistoryExpiredError() });
+  await pollOnce({ gmail, db: fakeDb(), store: fakeStore({ historyId: "1", lastSuccessAt: daysAgo(30) }), config });
+  assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:31d" }]);
+});
+
+test("a first poll that keeps failing still covers alerts since it began", async () => {
+  const gmail = fakeGmail({ d1: labelled(fixture("capitalone-purchase.eml")) });
+  const store = fakeStore();
+  const down = fakeDb({ ingestError: Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" }) });
+  await assert.rejects(pollOnce({ gmail, db: down, store, config }), /connection refused/);
+  assert.ok(store.state.firstPollAt);
+  assert.equal(store.state.historyId, undefined);
+
+  const later = fakeGmail({});
+  await pollOnce({ gmail: later, db: fakeDb(), store: fakeStore({ firstPollAt: daysAgo(4) }), config });
+  assert.deepEqual(later.calls.list, [{ labelId: LABEL, q: "newer_than:7d" }]);
+});
+
+test("a rescan re-reads the label without moving the saved position", async () => {
+  const gmail = fakeGmail({ "18c1": labelled(fixture("wellsfargo-purchase.eml")) });
+  const store = fakeStore({ historyId: "800", lastSuccessAt: "2026-01-01T00:00:00Z" });
+  const result = await pollOnce({ gmail, db: fakeDb(), store, config, rescanDays: 14 });
+  assert.deepEqual(gmail.calls.list, [{ labelId: LABEL, q: "newer_than:14d" }]);
+  assert.deepEqual(result.outcomes, { imported: 1 });
+  assert.deepEqual(store.state, { historyId: "800", lastSuccessAt: "2026-01-01T00:00:00Z" });
+});
+
+test("rescan arguments are validated", () => {
+  assert.equal(parseRescanDays([]), null);
+  assert.equal(parseRescanDays(["--days", "14"]), 14);
+  for (const args of [["--days"], ["--days", "0"], ["--days", "366"], ["--days", "x"], ["14"], ["--days", "1", "2"]]) {
+    assert.throws(() => parseRescanDays(args), /Usage: once/, args.join(" "));
+  }
 });
 
 test("non-alerts and spoofed alerts are logged, not imported", async () => {
@@ -203,6 +242,24 @@ test("history listing filters to the label and follows pages", async () => {
   assert.equal(fetchImpl.seen[0].params.get("labelId"), LABEL);
   assert.deepEqual(fetchImpl.seen[0].params.getAll("historyTypes"), ["messageAdded", "labelAdded"]);
   assert.equal(fetchImpl.seen[1].params.get("pageToken"), "p2");
+});
+
+test("listings read every page of a large backlog", async () => {
+  const PAGES = 7;
+  const fetchImpl = async (url) => {
+    const page = Number(url.searchParams.get("pageToken") ?? 0);
+    const ids = Array.from({ length: 100 }, (_, i) => `${page}-${i}`);
+    const body = {
+      historyId: "999",
+      history: [{ messagesAdded: ids.map((id) => ({ message: { id, labelIds: [LABEL] } })) }],
+      messages: ids.map((id) => ({ id })),
+      ...(page + 1 < PAGES ? { nextPageToken: String(page + 1) } : {}),
+    };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const gmail = createGmailClient({ tokens: staticTokens(), fetchImpl });
+  assert.equal((await gmail.listLabelHistory(LABEL, "5")).ids.length, 700);
+  assert.equal((await gmail.listLabelMessageIds(LABEL, "newer_than:7d")).length, 700);
 });
 
 test("expired history maps to HistoryExpiredError; 401 refreshes the token once", async () => {
@@ -287,6 +344,27 @@ test("category hints prefer the most specific keyword", () => {
   assert.deepEqual(categoryHints("Barnes Noble"), []);
   assert.deepEqual(categoryHints(""), []);
   assert.ok(categoryHints("SQ *BLUE BOTTLE COFFEE").includes("Dining Out"));
+});
+
+test("a longer keyword replaces the shorter one inside it", () => {
+  assert.deepEqual(categoryHints("HOLIDAY INN EXPRESS"), ["Travel"]);
+  assert.equal(categoryHints("HOLIDAY STATIONS 0123")[0], "Gas");
+  assert.equal(categoryHints("Uber Eats").includes("Transportation"), false);
+});
+
+test("the setup check explains a user that ingest would refuse", async () => {
+  const seen = [];
+  const pool = { query: async (sql, params) => { seen.push([sql, params]); return { rows: [{ status: "disabled" }] }; } };
+  const status = await createDb(pool, USER).userStatus();
+  assert.deepEqual(seen, [["SELECT ingest.user_status($1) AS status", [USER]]]);
+  assert.match(userStatusProblem(status), /switched off/);
+  assert.match(userStatusProblem("not_set_up"), /INGEST_USER_ID/);
+  assert.equal(userStatusProblem("enabled"), null);
+});
+
+test("database connections and queries time out", () => {
+  const options = poolOptions("postgres://x", 2);
+  assert.ok(options.connectionTimeoutMillis > 0 && options.query_timeout > 0);
 });
 
 test("config validation names what is missing", () => {

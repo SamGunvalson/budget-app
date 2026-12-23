@@ -3,8 +3,8 @@
 --
 -- The ingest service (server/ingest) parses bank alert emails and calls the
 -- functions in the `ingest` schema as the `email_ingest` role. That role has
--- no table privileges: it can only call two SECURITY DEFINER entry points,
--- which act solely for users who opted in via email_ingest_settings. The
+-- no table privileges: it can only call three SECURITY DEFINER entry points.
+-- The two that write act solely for users who opted in via email_ingest_settings. The
 -- `ingest` schema is not exposed by PostgREST and API roles have no USAGE on it.
 --
 -- Requires: core base (transactions.needs_review / source_ref), updated-at
@@ -21,12 +21,15 @@ BEGIN;
 -- Per-user opt-in. No row (or enabled = false) means ingest refuses the user.
 CREATE TABLE IF NOT EXISTS email_ingest_settings (
   user_id              UUID        PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  enabled              BOOLEAN     NOT NULL DEFAULT TRUE,
+  -- Off until switched on: saving another setting first must not opt the user in.
+  enabled              BOOLEAN     NOT NULL DEFAULT FALSE,
   -- Category for merchants that match nothing; NULL → 'Uncategorized' (created on demand).
   fallback_category_id UUID        REFERENCES categories(id) ON DELETE SET NULL,
   created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- For databases that ran an earlier version of this script.
+ALTER TABLE email_ingest_settings ALTER COLUMN enabled SET DEFAULT FALSE;
 
 -- Which account a card's alerts belong to, e.g. ('wellsfargo', '1234') → account.
 CREATE TABLE IF NOT EXISTS alert_card_mappings (
@@ -57,11 +60,16 @@ CREATE TABLE IF NOT EXISTS email_ingest_log (
   amount           BIGINT      CHECK (amount > 0),
   transaction_date DATE,
   merchant         TEXT        CHECK (char_length(merchant) BETWEEN 1 AND 200),
+  -- Category guesses from the ingest service, kept for retry_email_alerts().
+  category_hints   TEXT[]      NOT NULL DEFAULT '{}' CHECK (cardinality(category_hints) <= 20),
   transaction_id   UUID        REFERENCES transactions(id) ON DELETE SET NULL,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (user_id, message_id)
 );
+-- For databases that ran an earlier version of this script.
+ALTER TABLE email_ingest_log ADD COLUMN IF NOT EXISTS
+  category_hints TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(category_hints) <= 20);
 CREATE INDEX IF NOT EXISTS idx_email_ingest_log_user_created
   ON email_ingest_log(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_email_ingest_log_transaction
@@ -71,6 +79,8 @@ CREATE INDEX IF NOT EXISTS idx_email_ingest_log_transaction
 -- limits rows; the log is read/delete only for API users.
 REVOKE ALL ON email_ingest_settings, alert_card_mappings, email_ingest_log FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON email_ingest_settings, alert_card_mappings TO authenticated;
+-- Upgraded databases grant new tables all four privileges by default (99_grants.sql).
+REVOKE INSERT, UPDATE ON email_ingest_log FROM authenticated;
 GRANT SELECT, DELETE ON email_ingest_log TO authenticated;
 
 DROP TRIGGER IF EXISTS trg_email_ingest_settings_updated_at ON email_ingest_settings;
@@ -125,6 +135,9 @@ CREATE TRIGGER trg_transactions_review_guard
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 2. RLS (mirrored in rls_complete.sql). The log has no INSERT/UPDATE policy:
 --    only the SECURITY DEFINER functions below write it.
+--    The fallback policies check ownership only. ingest.fallback_category()
+--    ignores unsuitable types; checking the type here would block every later
+--    settings change, even switching ingest off, once a category's type changed.
 -- ─────────────────────────────────────────────────────────────────────────────
 ALTER TABLE email_ingest_settings ENABLE ROW LEVEL SECURITY;
 
@@ -140,8 +153,7 @@ CREATE POLICY "Users can insert their own email ingest settings"
     auth.uid() = user_id
     AND (fallback_category_id IS NULL OR EXISTS (
       SELECT 1 FROM categories c
-      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()
-        AND c.type IN ('needs', 'wants', 'savings')))
+      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()))
   );
 
 DROP POLICY IF EXISTS "Users can update their own email ingest settings" ON email_ingest_settings;
@@ -152,8 +164,7 @@ CREATE POLICY "Users can update their own email ingest settings"
     auth.uid() = user_id
     AND (fallback_category_id IS NULL OR EXISTS (
       SELECT 1 FROM categories c
-      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()
-        AND c.type IN ('needs', 'wants', 'savings')))
+      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()))
   );
 
 DROP POLICY IF EXISTS "Users can delete their own email ingest settings" ON email_ingest_settings;
@@ -232,6 +243,8 @@ $$;
 -- The user's fallback category: the configured one if usable (active,
 -- unarchived spending category), else an active 'Uncategorized' category
 -- (restored from archive or created), saved as the fallback if none is set.
+-- When that name belongs to an income/transfer category, 'Uncategorized
+-- purchases' (then '... 2', '... 3') is used, so purchases stay spending.
 CREATE OR REPLACE FUNCTION ingest.fallback_category(p_user_id uuid)
 RETURNS uuid
 LANGUAGE plpgsql
@@ -239,6 +252,8 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_id uuid;
+  v_name text := 'Uncategorized';
+  v_try integer := 1;
 BEGIN
   SELECT s.fallback_category_id INTO v_id
   FROM email_ingest_settings s
@@ -253,12 +268,22 @@ BEGIN
 
   SELECT id INTO v_id
   FROM categories
-  WHERE user_id = p_user_id AND is_active AND lower(name) = 'uncategorized'
+  WHERE user_id = p_user_id AND is_active
+    AND type IN ('needs', 'wants', 'savings')
+    AND lower(name) ~ '^uncategorized( purchases( [0-9]+)?)?$'
   ORDER BY is_archived, created_at
   LIMIT 1;
   IF v_id IS NULL THEN
+    -- Names are unique per user among active categories, whatever their type.
+    WHILE EXISTS (
+      SELECT 1 FROM categories
+      WHERE user_id = p_user_id AND is_active AND lower(name) = lower(v_name)
+    ) LOOP
+      v_name := 'Uncategorized purchases' || CASE WHEN v_try > 1 THEN ' ' || v_try ELSE '' END;
+      v_try := v_try + 1;
+    END LOOP;
     INSERT INTO categories (user_id, name, type, color)
-    VALUES (p_user_id, 'Uncategorized', 'wants', '#78716C')
+    VALUES (p_user_id, v_name, 'wants', '#78716C')
     RETURNING id INTO v_id;
   ELSE
     UPDATE categories SET is_archived = FALSE WHERE id = v_id AND is_archived;
@@ -305,7 +330,7 @@ BEGIN
       AND c.is_active AND NOT c.is_archived
       AND c.type IN ('needs', 'wants', 'savings')
       AND c.id IS DISTINCT FROM v_fallback
-      AND lower(c.name) <> 'uncategorized'
+      AND lower(c.name) !~ '^uncategorized( purchases( [0-9]+)?)?$'
       AND (ingest.merchant_key(t.payee) = v_key OR ingest.merchant_key(t.description) = v_key)
     ORDER BY t.transaction_date DESC, t.created_at DESC
     LIMIT 1;
@@ -456,10 +481,10 @@ BEGIN
 
   INSERT INTO email_ingest_log (
     user_id, message_id, status, reason, issuer, card_last4,
-    amount, transaction_date, merchant, transaction_id
+    amount, transaction_date, merchant, category_hints, transaction_id
   ) VALUES (
     p_user_id, p_message_id, v_result.out_status, v_result.out_reason, p_issuer, p_card_last4,
-    p_amount, p_transaction_date, v_merchant, v_result.out_transaction_id
+    p_amount, p_transaction_date, v_merchant, coalesce(p_category_hints, '{}'), v_result.out_transaction_id
   )
   ON CONFLICT (user_id, message_id) DO UPDATE SET
     status = EXCLUDED.status,
@@ -469,6 +494,7 @@ BEGIN
     amount = EXCLUDED.amount,
     transaction_date = EXCLUDED.transaction_date,
     merchant = EXCLUDED.merchant,
+    category_hints = EXCLUDED.category_hints,
     transaction_id = EXCLUDED.transaction_id;
 
   RETURN jsonb_build_object(
@@ -505,9 +531,25 @@ BEGIN
 END;
 $$;
 
+-- Entry point: read-only setup check for the service's `check` command.
+-- 'enabled', 'disabled', or 'not_set_up' (no settings row, or a wrong user id).
+CREATE OR REPLACE FUNCTION ingest.user_status(p_user_id uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT coalesce(
+    (SELECT CASE WHEN enabled THEN 'enabled' ELSE 'disabled' END
+     FROM email_ingest_settings WHERE user_id = p_user_id),
+    'not_set_up');
+$$;
+
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ingest FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[]) TO email_ingest;
 GRANT EXECUTE ON FUNCTION ingest.record_email_event(uuid, text, text, text, text) TO email_ingest;
+GRANT EXECUTE ON FUNCTION ingest.user_status(uuid) TO email_ingest;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 4. retry_email_alerts() — user-facing: import the caller's alerts that were
@@ -539,7 +581,7 @@ BEGIN
   LOOP
     SELECT * INTO v_result FROM ingest.import_alert(
       v_row.user_id, v_row.message_id, v_row.issuer, v_row.card_last4, v_row.amount,
-      v_row.transaction_date, v_row.merchant, '{}'::text[]);
+      v_row.transaction_date, v_row.merchant, v_row.category_hints);
     UPDATE email_ingest_log
     SET status = v_result.out_status,
         reason = v_result.out_reason,

@@ -385,3 +385,18 @@ test("account statement cycle is normalized and sent on create and update", asyn
   assert.equal(cleared.payment_account_id, null);
   assert.ok(!("statement_close_day" in cleared));
 });
+
+test("marking a long queue reviewed sends the ids in parts and returns every row", async () => {
+  const fake = fakeApi({
+    respond: (call) => ({ data: call.steps.find((s) => s.method === "in").args[1].map((id) => ({ id })), error: null }),
+  });
+  const { markTransactionsReviewed } = await loadModule("../src/services/transactions.js", {
+    "./backend": { db: fake.api, getCurrentUser: async () => ({ id: "owner" }) },
+    "../utils/ids": { newId: () => "new-id" },
+    "../utils/statementPayments": { ...statementPayments },
+  });
+  const ids = Array.from({ length: 250 }, (_, i) => `t${i}`);
+  const updated = await markTransactionsReviewed(ids);
+  assert.deepEqual(updated.map((row) => row.id), ids);
+  assert.deepEqual(fake.calls.map((c) => c.steps.find((s) => s.method === "in").args[1].length), [100, 100, 50]);
+});

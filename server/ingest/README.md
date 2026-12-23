@@ -21,8 +21,8 @@ Supported alerts (purchases only):
 - Each email's sender is checked against Gmail's own DKIM/DMARC verdict.
   Spoofed "bank" emails are logged as `rejected` and never become transactions.
 - The service logs in to Postgres as `email_ingest`. That role cannot read or
-  write any table: it can call two functions, which act only for a user who
-  has turned ingest on. Email bodies are never stored; only the parsed amount,
+  write any table: it can call three functions. The two that write act only for
+  a user who has turned ingest on; the third reports whether it is on. Email bodies are never stored; only the parsed amount,
   date, card's last 4 digits and merchant are kept.
 - Container logs contain Gmail message ids and outcomes only.
 
@@ -97,7 +97,8 @@ appear under **Transactions → Imported**, where editing one or choosing
 
 You can still import the bank's CSV. A row that matches an emailed transaction
 (same account and amount, dates within 3 days) is listed as a possible duplicate
-and skipped by default, so the emailed one and your edits stay. If the final
+and skipped by default, so the emailed one and your edits stay. If neither the
+merchant nor the date matches, it is listed but imported by default. If the final
 charge differs from the alert, such as a restaurant tip, the amounts don't
 match and both appear.
 
@@ -128,8 +129,9 @@ docker compose --env-file .env.selfhost logs -f ingest
 | Command | What it does |
 | --- | --- |
 | `authorize` | One-time Google sign-in; saves the refresh token |
-| `check` | Verifies Gmail access, the label and the database role |
+| `check` | Verifies Gmail access, the label, the database role, and that import is on for `INGEST_USER_ID` |
 | `once` | Runs a single poll |
+| `once --days N` | Re-reads the last N days (up to 365) of the label. Safe to repeat: imported and deleted alerts are not imported again |
 | `parse <file.eml>` | Parses a saved email offline and prints the result. Handy for new banks |
 | `health` | Docker health check: was the last poll recent and successful? |
 
@@ -140,6 +142,9 @@ docker compose --env-file .env.selfhost logs -f ingest
 - **Nothing arrives**: check that the filter applies the label, then look at
   *Recent alerts* in Settings → Email import (or `email_ingest_log`) for the
   message's status.
+- **An alert is `skipped` ("Not a purchase alert") or `failed`**: the bank may
+  have changed its email. After updating to a version that reads it, run
+  `once --days N` to import what was missed.
 - **`rejected`**: the email failed Gmail's sender authentication. If a real
   bank email is rejected, open an issue with the `Authentication-Results`
   header (remove your address first).
@@ -149,4 +154,5 @@ docker compose --env-file .env.selfhost logs -f ingest
 Add a parser in `src/parsers/` (see `wellsfargo.js`), register it in
 `src/parsers/index.js`, and add a **synthetic** fixture under `test/fixtures/`:
 copy only the structure of a real alert and replace every address, card
-number, merchant location and tracking id. This repository is public.
+number, merchant, location, amount, date and tracking id. This repository is
+public.

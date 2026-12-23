@@ -71,13 +71,22 @@ export async function processMessage({ id, gmail, db, labelId }) {
   }
 }
 
+/** Whole days from an ISO timestamp to now, rounded up; 0 when missing or invalid. */
+function daysSince(iso, now = Date.now()) {
+  const ms = now - Date.parse(iso ?? "");
+  return ms > 0 ? Math.ceil(ms / 86_400_000) : 0;
+}
+
 /**
+ * `rescanDays` re-reads that many days of the label instead of only new
+ * messages, e.g. after a parser fix. It leaves the saved position alone; the
+ * database ignores alerts that were already imported.
  * @returns {Promise<{ processed: number, outcomes: Record<string, number> }>}
  */
-export async function pollOnce({ gmail, db, store, config, log = () => {}, cache = {} }) {
+export async function pollOnce({ gmail, db, store, config, log = () => {}, cache = {}, rescanDays = null }) {
   cache.labelId ??= await gmail.findLabelId(config.gmailLabel);
   const labelId = cache.labelId;
-  const state = store.loadState();
+  let state = store.loadState();
 
   let ids;
   let nextHistoryId;
@@ -88,14 +97,22 @@ export async function pollOnce({ gmail, db, store, config, log = () => {}, cache
     log("info", `${reason}: scanning the last ${days} day(s) of the label`);
   };
 
-  if (!state.historyId) {
-    await fullScan(config.initialLookbackDays, "first run");
+  if (rescanDays) {
+    await fullScan(rescanDays, "rescan");
+  } else if (!state.historyId) {
+    // Remember when polling began, so days of failed first polls are covered too.
+    if (!state.firstPollAt) {
+      state = { ...state, firstPollAt: new Date().toISOString() };
+      store.saveState(state);
+    }
+    await fullScan(config.initialLookbackDays + daysSince(state.firstPollAt), "first run");
   } else {
     try {
       ({ ids, historyId: nextHistoryId } = await gmail.listLabelHistory(labelId, state.historyId));
     } catch (err) {
       if (!(err instanceof HistoryExpiredError)) throw err;
-      await fullScan(7, "history position expired");
+      // One extra day covers newer_than's rounding.
+      await fullScan(Math.max(7, daysSince(state.lastSuccessAt) + 1), "history position expired");
     }
   }
 
@@ -109,6 +126,7 @@ export async function pollOnce({ gmail, db, store, config, log = () => {}, cache
     log("info", `message ${id}: ${outcome}`);
   }
 
+  if (rescanDays) return { processed: ids.length, outcomes };
   store.saveState({ ...state, historyId: nextHistoryId, lastSuccessAt: new Date().toISOString() });
   return { processed: ids.length, outcomes };
 }

@@ -29,7 +29,7 @@ inside the updated database container. Do not rerun the fresh-install initialize
 - `auth_admin`: LOGIN; auth-service CRUD on `auth.users` and
   `auth.refresh_tokens` only, not public financial tables. It is not an RLS bypass.
 - `email_ingest`: created NOLOGIN by `email_ingest.sql`; USAGE on the private
-  `ingest` schema and EXECUTE on its two entry points only. No table access.
+  `ingest` schema and EXECUTE on its three entry points only. No table access.
 - Only the database owner creates schema objects. Default public grants apply
   to future objects created by that same owner; rerun grants for other owners.
 

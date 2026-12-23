@@ -3,7 +3,7 @@
 //   You made a purchase of $12.34
 //   with credit card ...1234
 //   Merchant: STORE NAME #123 in CITY, ST, USA
-//   Date: 12/22/2026
+//   Date: 01/15/2026
 
 import { normalizeMerchant, parseAmountCents, parseUsDate } from "../values.js";
 

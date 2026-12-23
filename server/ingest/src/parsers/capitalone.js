@@ -2,8 +2,8 @@
 // charged to your account" alert. Has a plain-text part:
 //
 //   About your Discover it Card ending in 1234
-//   As requested, we're notifying you that on Nov. 23, 2026, at Uber Eats, a
-//   pending authorization or purchase in the amount of $8.24 was placed or
+//   As requested, we're notifying you that on Feb. 10, 2026, at Example Cafe, a
+//   pending authorization or purchase in the amount of $45.67 was placed or
 //   charged on your Discover it Card.
 
 import { normalizeMerchant, parseAmountCents, parseMonthNameDate } from "../values.js";

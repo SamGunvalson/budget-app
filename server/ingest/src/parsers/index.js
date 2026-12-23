@@ -2,7 +2,7 @@
 // (via Gmail's authentication verdict) that the email really came from that
 // issuer. Pure: no network or database access.
 
-import { addressDomain, isAuthenticFrom, withinDomain } from "../authenticity.js";
+import { isAuthenticFrom, senderDomain, withinDomain } from "../authenticity.js";
 import { alertText } from "../text.js";
 import * as capitalone from "./capitalone.js";
 import * as wellsfargo from "./wellsfargo.js";
@@ -17,7 +17,7 @@ export const PARSERS = [wellsfargo, capitalone];
  *   skipped  = authentic but not a supported alert, or from an unknown sender.
  */
 export function parseAlert(email) {
-  const fromDomain = addressDomain(email.from);
+  const fromDomain = senderDomain(email);
   const parser = PARSERS.find((p) => withinDomain(fromDomain, p.orgDomain));
   if (!parser) return { status: "skipped", reason: "unsupported_sender" };
   if (!isAuthenticFrom(email, parser.orgDomain)) {

@@ -11,6 +11,7 @@ import {
   checkDuplicates,
   bulkInsertTransactions,
   groupDuplicatesForReview,
+  defaultIncludedGroups,
   generateImportReport,
   downloadFile,
 } from '../../services/import';
@@ -232,8 +233,11 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
       const duplicates = await checkDuplicates(valid);
       if (duplicates.length > 0) {
         // Pause: possible duplicates are skipped unless the user opts them in.
+        // Uncertain ones start opted in.
         setPendingImport({ valid, validationErrors, transferPairs: reindexedPairs, duplicates });
-        setIncludedDuplicates(new Set());
+        setIncludedDuplicates(
+          defaultIncludedGroups(groupDuplicatesForReview(valid, duplicates, reindexedPairs), duplicates)
+        );
         setStep(STEPS.DUPLICATES);
         return;
       }
@@ -261,7 +265,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
       new Map(
         (pendingImport?.duplicates ?? [])
           .filter((dupe) => dupe.fromEmail)
-          .map((dupe) => [dupe.rowIndex, dupe.existingTransaction])
+          .map((dupe) => [dupe.rowIndex, dupe])
       ),
     [pendingImport]
   );
@@ -404,7 +408,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
             <p className="text-xs text-amber-700 dark:text-amber-400">
               {reviewRowCount} of {pendingImport.valid.length} transaction{pendingImport.valid.length === 1 ? '' : 's'} match
               an existing transaction with the same date and amount{emailMatchByRow.size > 0 ? ', or one imported from a card alert within a few days' : ''}{hasPairedDuplicates ? ', or are the other half of a linked transfer that does' : ''}.
-              They will be skipped unless you tick them below{emailMatchByRow.size > 0 ? '; the existing transactions and your edits to them stay as they are' : ''}.
+              Only the ticked ones will be imported{emailMatchByRow.size > 0 ? '; the existing transactions and your edits to them stay as they are' : ''}.
             </p>
           </div>
 
@@ -449,7 +453,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
                             </span>
                             {emailed && (
                               <span className="mt-0.5 block truncate text-xs text-stone-500 dark:text-stone-400">
-                                Already here from a card alert: {emailed.description || emailed.payee || '—'}, {formatDate(emailed.transaction_date)}
+                                {emailed.uncertain ? 'Same amount as a card alert, maybe a different purchase' : 'Already here from a card alert'}: {emailed.existingTransaction.description || emailed.existingTransaction.payee || '—'}, {formatDate(emailed.existingTransaction.transaction_date)}
                               </span>
                             )}
                           </span>

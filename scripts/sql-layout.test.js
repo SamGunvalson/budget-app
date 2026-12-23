@@ -199,15 +199,28 @@ test('email ingest policies are mirrored in complete RLS and the ingest API stay
       'GRANT USAGE ON SCHEMA ingest TO email_ingest;',
       'GRANT EXECUTE ON FUNCTION ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[]) TO email_ingest;',
       'GRANT EXECUTE ON FUNCTION ingest.record_email_event(uuid, text, text, text, text) TO email_ingest;',
+      'GRANT EXECUTE ON FUNCTION ingest.user_status(uuid) TO email_ingest;',
     ],
   );
-  // Only the two entry points run as definer; helpers rely on their caller.
+  // Only the entry points run as definer; helpers rely on their caller.
   const definers = [...setup.matchAll(/CREATE OR REPLACE FUNCTION ([\w.]+)\([\s\S]*?\nAS \$\$/g)]
     .filter(([body]) => /SECURITY DEFINER/.test(body)).map(([, name]) => name);
-  assert.deepEqual(definers, ['ingest.ingest_card_alert', 'ingest.record_email_event', 'public.retry_email_alerts']);
+  assert.deepEqual(definers, ['ingest.ingest_card_alert', 'ingest.record_email_event', 'ingest.user_status', 'public.retry_email_alerts']);
   assert.match(setup, /retry_email_alerts[\s\S]*?v_user uuid := auth\.uid\(\);[\s\S]*?WHERE user_id = v_user/);
   assert.match(setup, /REVOKE EXECUTE ON FUNCTION public\.retry_email_alerts\(\) FROM PUBLIC, anon;/);
   assert.match(setup, /GRANT SELECT, DELETE ON email_ingest_log TO authenticated;/);
+  // Upgraded databases default-grant writes on new tables; the log revokes them.
+  assert.match(setup, /REVOKE INSERT, UPDATE ON email_ingest_log FROM authenticated;/);
+  // Saving another setting first must not switch ingest on, in old copies either.
+  assert.match(setup, /enabled\s+BOOLEAN\s+NOT NULL DEFAULT FALSE/);
+  assert.match(setup, /ALTER TABLE email_ingest_settings ALTER COLUMN enabled SET DEFAULT FALSE;/);
+  // A type check in the policy would block switching ingest off after the fallback's type changed.
+  assert.doesNotMatch(policies, /c\.type/);
+  // Unmatched purchases must never land in an income or transfer category.
+  assert.match(setup, /AND type IN \('needs', 'wants', 'savings'\)\s+AND lower\(name\) ~ '\^uncategorized/);
+  // Alerts imported after a retry keep the category guesses they arrived with.
+  assert.match(setup, /ADD COLUMN IF NOT EXISTS\s+category_hints/);
+  assert.match(setup, /v_row\.merchant, v_row\.category_hints\);/);
   // Edits clear the review flag on every write path; updates can never set it.
   assert.match(setup, /CREATE TRIGGER trg_transactions_review_guard\s+BEFORE UPDATE ON transactions/);
   assert.match(setup, /NEW\.source_ref := OLD\.source_ref;\s+IF OLD\.needs_review IS NOT TRUE THEN\s+NEW\.needs_review := FALSE;/);
@@ -216,6 +229,13 @@ test('email ingest policies are mirrored in complete RLS and the ingest API stay
   const blanket = grantsFile.indexOf('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;');
   const revoke = grantsFile.indexOf('REVOKE INSERT, UPDATE ON email_ingest_log FROM authenticated;');
   assert.ok(blanket >= 0 && revoke > blanket, '99_grants must revoke log writes after the blanket grant');
+});
+
+test('enabling the ingest login refuses an empty password', () => {
+  const login = readSqlFile('local/email_ingest_login.sql');
+  const guard = login.search(/\\if :email_ingest_password_empty\s+DO \$\$ BEGIN RAISE EXCEPTION/);
+  assert.ok(guard >= 0 && guard < login.indexOf('ALTER ROLE'));
+  assert.ok(login.indexOf('\\set ON_ERROR_STOP 1') < guard);
 });
 
 test('fresh split setup and upgrade supply the same split soft-delete RPC', () => {

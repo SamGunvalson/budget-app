@@ -2,7 +2,7 @@
 
 import pg from "pg";
 import { configProblems, loadConfig } from "./config.js";
-import { createDb } from "./db.js";
+import { createDb, poolOptions } from "./db.js";
 import { createGmailClient } from "./gmail.js";
 import { createLogger } from "./log.js";
 import { createAccessTokenSource, ReauthorizeError } from "./oauth.js";
@@ -18,7 +18,7 @@ if (problems.length) {
 }
 
 const store = createStore(config.dataDir);
-const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 2 });
+const pool = new pg.Pool(poolOptions(config.databaseUrl, 2));
 pool.on("error", (err) => log("warn", `idle database client error: ${err.message}`));
 const db = createDb(pool, config.userId);
 const tokens = createAccessTokenSource({

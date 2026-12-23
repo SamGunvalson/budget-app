@@ -885,14 +885,20 @@ export async function getNeedsReviewCount() {
  */
 export async function markTransactionsReviewed(ids) {
   if (!Array.isArray(ids) || ids.length === 0) return [];
-  const { data, error } = await db
-    .from("transactions")
-    .update({ needs_review: false })
-    .in("id", ids)
-    .is("deleted_at", null)
-    .select("*, categories(id, name, color, type), accounts(id, name, type)");
-  if (error) throw error;
-  return data || [];
+  // The ids travel in the URL, so a long list is sent in parts.
+  const CHUNK_SIZE = 100;
+  const updated = [];
+  for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+    const { data, error } = await db
+      .from("transactions")
+      .update({ needs_review: false })
+      .in("id", ids.slice(i, i + CHUNK_SIZE))
+      .is("deleted_at", null)
+      .select("*, categories(id, name, color, type), accounts(id, name, type)");
+    if (error) throw error;
+    updated.push(...(data || []));
+  }
+  return updated;
 }
 
 /**

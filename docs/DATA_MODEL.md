@@ -434,13 +434,15 @@ Users only read and manage the three tables below.
 | Column | Type | Constraint/default |
 | --- | --- | --- |
 | `user_id` | UUID | Primary key; FK to `auth.users`, cascade delete |
-| `enabled` | BOOLEAN | Required; default true |
+| `enabled` | BOOLEAN | Required; default false |
 | `fallback_category_id` | UUID | Nullable; FK to categories, set NULL on delete; category for unmatched merchants |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
 
 Per-user opt-in: ingest refuses users with no row or `enabled = false`.
 Owner-only RLS for all operations; INSERT/UPDATE `WITH CHECK` also requires an
-owned `needs`/`wants`/`savings` fallback category (ingest creates expenses).
+owned fallback category. Its type is not checked there: ingest ignores a
+fallback that is not `needs`/`wants`/`savings`, and a type check would block
+switching ingest off after the category's type changed.
 
 #### Table: `alert_card_mappings`
 
@@ -469,6 +471,7 @@ INSERT/UPDATE `WITH CHECK` also requires an owned account.
 | `amount` | BIGINT | Nullable; positive cents |
 | `transaction_date` | DATE | Nullable |
 | `merchant` | TEXT | Nullable; 1–200 chars |
+| `category_hints` | TEXT[] | Required; default empty; at most 20 category name guesses, reused by `retry_email_alerts()` |
 | `transaction_id` | UUID | Nullable; FK to transactions, set NULL on delete |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
 
@@ -477,15 +480,15 @@ Unique `(user_id, message_id)`; indexes on `(user_id, created_at DESC)` and
 `rejected` means the sender failed Gmail's DKIM/DMARC verdict; `skipped` means
 an unsupported sender or non-purchase alert. RLS allows owners SELECT and
 DELETE only; there are no INSERT/UPDATE policies, so only the definer functions
-write it. API grants match: `email_ingest.sql` grants `authenticated` SELECT and
-DELETE, and `local/99_grants.sql` revokes the INSERT/UPDATE its blanket table
+write it. API grants match: `email_ingest.sql` revokes INSERT/UPDATE from
+`authenticated` and grants SELECT and DELETE, and `local/99_grants.sql` revokes the INSERT/UPDATE its blanket table
 grant adds on fresh installs.
 
 #### Ingest functions and role
 
 The `ingest` schema is not exposed by PostgREST; PUBLIC has no USAGE, and all
 its functions have PUBLIC execution revoked. `email_ingest` (created NOLOGIN;
-login is enabled at deployment) has schema USAGE and EXECUTE on exactly two
+login is enabled at deployment) has schema USAGE and EXECUTE on exactly three
 fixed-search-path SECURITY DEFINER entry points, and no table privileges:
 
 - `ingest.ingest_card_alert(p_user_id UUID, p_message_id TEXT, p_issuer TEXT,
@@ -505,6 +508,8 @@ fixed-search-path SECURITY DEFINER entry points, and no table privileges:
 - `ingest.record_email_event(p_user_id UUID, p_message_id TEXT, p_status TEXT,
   p_reason TEXT DEFAULT NULL, p_issuer TEXT DEFAULT NULL)` returns void; logs a
   `rejected`/`skipped`/`failed` email for an enabled user, keeping any existing row.
+- `ingest.user_status(p_user_id UUID)` returns TEXT `enabled`, `disabled` or
+  `not_set_up` (no settings row); read-only, used by the service's `check` command.
 
 Category choice: the category of the user's latest reviewed, non-transfer
 expense from the past two years whose payee or description has the same
@@ -513,13 +518,14 @@ matches `normalizeMerchant().key` in the ingest service), in an active,
 unarchived needs/wants/savings category other than the fallback; else the first
 hint naming such a category; else the fallback. The fallback is the configured
 category when it is an active, unarchived needs/wants/savings category;
-otherwise the user's `Uncategorized` category (restored from archive, or
-created as a `wants` category), which is saved as the fallback only when none
+otherwise the user's needs/wants/savings `Uncategorized` category (restored from
+archive, or created as a `wants` category; named `Uncategorized purchases` when an
+income or transfer category already has the name), which is saved as the fallback only when none
 is configured.
 
 `retry_email_alerts()` returns the integer count imported. It requires
 authentication, takes the caller's advisory lock, and re-runs the import for
-the caller's `unmapped_card`/`account_unavailable` log rows (no hints). It is
+the caller's `unmapped_card`/`account_unavailable` log rows, using their saved `category_hints`. It is
 SECURITY DEFINER with fixed search path and explicit ownership
 (`user_id = auth.uid()`); execution is revoked from PUBLIC/anon and granted to
 authenticated.
@@ -678,6 +684,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.14
+**Document version**: 3.15
 
 **Last updated**: 2026-12-23

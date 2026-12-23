@@ -25,6 +25,21 @@ export function loadConfig(env = process.env) {
   };
 }
 
+/** Days from `once [--days N]`; null when not given. Alerts older than a year are refused by the database. */
+export function parseRescanDays(args) {
+  if (args.length === 0) return null;
+  const days = args.length === 2 && args[0] === "--days" && /^\d+$/.test(args[1]) ? Number(args[1]) : 0;
+  if (days < 1 || days > 365) throw new Error("Usage: once [--days N], with N from 1 to 365");
+  return days;
+}
+
+/** What `check` reports for a user that ingest would refuse; null when enabled. */
+export function userStatusProblem(status) {
+  if (status === "enabled") return null;
+  if (status === "disabled") return "Email import is switched off. Turn it on in Settings → Email import.";
+  return "No email import settings for INGEST_USER_ID. Check the id, then turn on Settings → Email import.";
+}
+
 /**
  * @param {ReturnType<typeof loadConfig>} config
  * @param {{ database?: boolean, google?: boolean, user?: boolean }} needs

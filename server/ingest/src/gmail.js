@@ -2,7 +2,6 @@
 // service never lists or searches the rest of the mailbox.
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
-const MAX_IDS_PER_POLL = 500;
 
 export class HistoryExpiredError extends Error {
   constructor() {
@@ -60,12 +59,14 @@ export function createGmailClient({ tokens, fetchImpl = fetch }) {
         const page = await request("/messages", { labelIds: labelId, q: query, maxResults: 100, pageToken });
         for (const m of page.messages ?? []) ids.push(m.id);
         pageToken = page.nextPageToken;
-      } while (pageToken && ids.length < MAX_IDS_PER_POLL);
+      } while (pageToken);
       return ids;
     },
 
     /**
-     * Messages added to the label since `startHistoryId`.
+     * Messages added to the label since `startHistoryId`. Reads every page: each
+     * one reports the mailbox's current position, so stopping early and saving
+     * it would skip the unread pages for good.
      * @returns {{ ids: string[], historyId: string }}
      */
     async listLabelHistory(labelId, startHistoryId) {
@@ -96,7 +97,7 @@ export function createGmailClient({ tokens, fetchImpl = fetch }) {
         }
         if (page.historyId) historyId = String(page.historyId);
         pageToken = page.nextPageToken;
-      } while (pageToken && ids.size < MAX_IDS_PER_POLL);
+      } while (pageToken);
       return { ids: [...ids], historyId };
     },
 

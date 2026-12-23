@@ -1,5 +1,10 @@
 // Database calls, made as the `email_ingest` role. That role can execute only
-// these two functions; it has no table access.
+// these functions; it has no table access.
+
+// Without timeouts a half-open connection would leave a poll waiting forever.
+export function poolOptions(connectionString, max) {
+  return { connectionString, max, connectionTimeoutMillis: 10_000, query_timeout: 30_000, keepAlive: true };
+}
 
 export function createDb(pool, userId) {
   return {
@@ -15,6 +20,11 @@ export function createDb(pool, userId) {
         "SELECT ingest.record_email_event($1, $2, $3, $4, $5)",
         [userId, messageId, status, reason, issuer],
       );
+    },
+    /** @returns {Promise<"enabled"|"disabled"|"not_set_up">} */
+    async userStatus() {
+      const { rows } = await pool.query("SELECT ingest.user_status($1) AS status", [userId]);
+      return rows[0]?.status ?? "not_set_up";
     },
   };
 }

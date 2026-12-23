@@ -47,7 +47,7 @@ const RULES = [
     names: ["Health", "Medical", "Healthcare", "Pharmacy"],
   },
   {
-    keywords: ["airlines", "airline", "delta air", "united airlines", "southwest", "hotel", "airbnb", "marriott",
+    keywords: ["airlines", "airline", "delta air", "united airlines", "southwest", "hotel", "holiday inn", "airbnb", "marriott",
       "hilton", "expedia"],
     names: ["Travel"],
   },
@@ -66,14 +66,18 @@ export function categoryHints(merchant) {
   const matches = [];
   for (const rule of RULES) {
     for (const keyword of rule.keywords) {
-      if (key.includes(` ${keyword} `)) matches.push({ length: keyword.length, names: rule.names });
+      if (key.includes(` ${keyword} `)) matches.push({ keyword, names: rule.names });
     }
   }
-  // Longer keywords are more specific: "uber eats" beats "uber".
-  matches.sort((a, b) => b.length - a.length);
+  // Longer keywords are more specific: "uber eats" replaces "uber", and
+  // "holiday inn" (travel) replaces "holiday" (gas).
+  matches.sort((a, b) => b.keyword.length - a.keyword.length);
+  const specific = matches.filter(
+    ({ keyword }, i) => !matches.slice(0, i).some((m) => m.keyword !== keyword && ` ${m.keyword} `.includes(` ${keyword} `)),
+  );
   const seen = new Set();
   const hints = [];
-  for (const { names } of matches) {
+  for (const { names } of specific) {
     for (const name of names) {
       const k = name.toLowerCase();
       if (!seen.has(k)) {

@@ -7,16 +7,35 @@
 // header, but Gmail adds its header above everything the sender wrote, so a
 // forged one is never on top.
 
-import { headerValue, headerValues } from "./mime.js";
+import { headerValues } from "./mime.js";
 
 const TRUSTED_AUTHSERV_ID = "mx.google.com";
 
+/**
+ * Domain of the one address in a raw (not RFC 2047 decoded) From header.
+ * Display names are sender-chosen text and may imitate an address, as in
+ * `"<alerts@bank.com>" <evil@attacker.example>`, so quoted strings and comments
+ * are removed first and anything still ambiguous returns null.
+ */
 export function addressDomain(fromHeader) {
   if (!fromHeader) return null;
-  const angle = /<([^>]+)>/.exec(fromHeader);
-  const address = (angle ? angle[1] : fromHeader).trim();
-  const at = address.lastIndexOf("@");
-  return at > 0 ? address.slice(at + 1).toLowerCase().replace(/[>\s]+$/, "") : null;
+  let rest = fromHeader.replace(/"(?:[^"\\]|\\.)*"/g, " ");
+  for (let prev = null; prev !== rest; ) {
+    prev = rest;
+    rest = rest.replace(/\([^()]*\)/g, " ");
+  }
+  if (/["()]/.test(rest)) return null;
+  const angles = [...rest.matchAll(/<([^<>]*)>/g)];
+  if (angles.length > 1) return null;
+  const address = (angles.length ? angles[0][1] : rest).trim();
+  const m = /^[^\s@,;:<>]+@([a-z0-9.-]+)$/i.exec(address);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** Domain of the email's From header; null unless there is exactly one. */
+export function senderDomain(email) {
+  const from = headerValues(email.headers, "from");
+  return from.length === 1 ? addressDomain(from[0]) : null;
 }
 
 /** True when `domain` equals `orgDomain` or is a subdomain of it. */
@@ -28,28 +47,37 @@ export function withinDomain(domain, orgDomain) {
 }
 
 /**
- * Parse Gmail's own Authentication-Results verdict.
+ * Parse Gmail's own Authentication-Results verdict. Gmail repeats some
+ * sender-chosen text in it (the envelope address), which could imitate extra
+ * clauses, so a header that is not plainly Gmail's own is not trusted.
  * @returns {{ trusted: boolean, dkimPassDomains: string[], dmarcPass: boolean, dmarcFrom: string|null }}
  */
 export function readAuthResults(headers) {
   const top = headerValues(headers, "authentication-results")[0];
   const empty = { trusted: false, dkimPassDomains: [], dmarcPass: false, dmarcFrom: null };
   if (!top) return empty;
-  const authservId = top.split(";")[0].trim().toLowerCase();
-  if (authservId !== TRUSTED_AUTHSERV_ID) return empty;
+  // Injecting a clause needs a quoted envelope address, since an unquoted one
+  // cannot hold spaces or semicolons. Banks never use those; the only quotes
+  // expected are around simple header.* values such as header.b="...".
+  if (top.replace(/\bheader\.\w+="[^";]*"/gi, "").includes('"')) return empty;
+  const [authservId, ...clauses] = top.split(";").map((part) => part.trim());
+  if (authservId.toLowerCase() !== TRUSTED_AUTHSERV_ID) return empty;
+  if ((top.match(/header\.from=/gi) ?? []).length > 1) return empty;
 
   const dkimPassDomains = [];
-  for (const clause of top.split(";").slice(1)) {
-    const c = clause.trim();
-    if (!/^dkim=pass\b/i.test(c)) continue;
-    const m = /header\.(?:d=|i=@?)([a-z0-9.-]+)/i.exec(c);
-    if (m) dkimPassDomains.push(m[1].toLowerCase());
+  let dmarc = null;
+  for (const clause of clauses) {
+    if (/^dkim=pass\b/i.test(clause)) {
+      // header.i is [local-part]@domain; only the part after the last @ counts.
+      const m = /\sheader\.(?:d=|i=[^\s;]*@)([a-z0-9.-]+)(?=\s|$)/i.exec(clause);
+      if (m) dkimPassDomains.push(m[1].toLowerCase());
+    }
+    dmarc ??= /^dmarc=(\w+)\b.*\sheader\.from=([a-z0-9.-]+)(?=\s|$)/i.exec(clause);
   }
-  const dmarc = /(?:^|;)\s*dmarc=(\w+)[^;]*?header\.from=([a-z0-9.-]+)/i.exec(top);
   return {
     trusted: true,
     dkimPassDomains,
-    dmarcPass: !!dmarc && dmarc[1].toLowerCase() === "pass",
+    dmarcPass: dmarc?.[1].toLowerCase() === "pass",
     dmarcFrom: dmarc ? dmarc[2].toLowerCase() : null,
   };
 }
@@ -63,5 +91,5 @@ export function isAuthenticFrom(email, orgDomain) {
   if (!auth.trusted || !auth.dmarcPass) return false;
   if (!withinDomain(auth.dmarcFrom, orgDomain)) return false;
   if (!auth.dkimPassDomains.some((d) => withinDomain(d, orgDomain))) return false;
-  return withinDomain(addressDomain(email.from ?? headerValue(email.headers, "from")), orgDomain);
+  return withinDomain(senderDomain(email), orgDomain);
 }

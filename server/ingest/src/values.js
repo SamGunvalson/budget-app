@@ -18,7 +18,7 @@ function isoDate(year, month, day) {
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
-/** "12/22/2026" → "2026-12-22" */
+/** "01/15/2026" → "2026-01-15" */
 export function parseUsDate(str) {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(str).trim());
   return m ? isoDate(Number(m[3]), Number(m[1]), Number(m[2])) : null;
@@ -26,7 +26,7 @@ export function parseUsDate(str) {
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-/** "Nov. 23, 2026", "Sept. 3, 2026", "May 1, 2026", "December 9, 2026" → ISO date */
+/** "Feb. 10, 2026", "Sept. 3, 2026", "May 1, 2026", "December 9, 2026" → ISO date */
 export function parseMonthNameDate(str) {
   const m = /^([A-Za-z]+)\.?\s+(\d{1,2}),\s*(\d{4})$/.exec(String(str).trim());
   if (!m) return null;

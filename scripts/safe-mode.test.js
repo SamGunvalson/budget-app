@@ -6,6 +6,7 @@ import {
   formatPreMaskedAxisDollar,
   formatPreMaskedDollars,
   maskAccountName,
+  maskCardLast4,
   setSafeModeEnabled,
   toCents,
   toDateString,
@@ -17,6 +18,13 @@ const SEEDS = [0.4, 0.77, 1.3, 2.5];
 const CENTS = [1, 99, 1250, 12345, 250000, 9876543, -1250, -250000];
 
 afterEach(() => setSafeModeEnabled(false));
+
+test('card digits are hidden only in safe mode', () => {
+  assert.equal(maskCardLast4('1234'), '1234');
+  setSafeModeEnabled(true, 1.3);
+  assert.equal(maskCardLast4('1234'), '••••');
+  assert.equal(maskCardLast4(null), null);
+});
 
 // ── RPT-4: chart values are masked once at build, never again at format ──
 

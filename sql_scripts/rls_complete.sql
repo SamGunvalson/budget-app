@@ -261,8 +261,7 @@ CREATE POLICY "Users can insert their own email ingest settings"
     auth.uid() = user_id
     AND (fallback_category_id IS NULL OR EXISTS (
       SELECT 1 FROM categories c
-      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()
-        AND c.type IN ('needs', 'wants', 'savings')))
+      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()))
   );
 
 DROP POLICY IF EXISTS "Users can update their own email ingest settings" ON email_ingest_settings;
@@ -273,8 +272,7 @@ CREATE POLICY "Users can update their own email ingest settings"
     auth.uid() = user_id
     AND (fallback_category_id IS NULL OR EXISTS (
       SELECT 1 FROM categories c
-      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()
-        AND c.type IN ('needs', 'wants', 'savings')))
+      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()))
   );
 
 DROP POLICY IF EXISTS "Users can delete their own email ingest settings" ON email_ingest_settings;

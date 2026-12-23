@@ -20,7 +20,7 @@ import {
 import { isAvailableCategory } from '../../utils/categoryArchive';
 import { buttonClasses } from '../../utils/buttonClasses';
 import { inputClass, labelClass } from '../../utils/formClasses';
-import { formatCurrency, formatDate, maskAccountName } from '../../utils/helpers';
+import { formatCurrency, formatDate, maskAccountName, maskCardLast4, toDateString } from '../../utils/helpers';
 
 const SPENDING_TYPES = new Set(['needs', 'wants', 'savings']);
 
@@ -213,7 +213,7 @@ export default function EmailIngestSettings() {
                 {mappings.map((m) => (
                   <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                     <span className="min-w-0 truncate text-stone-700 dark:text-stone-300">
-                      {issuerLabel(m.issuer)} ••{m.card_last4}
+                      {issuerLabel(m.issuer)} ••{maskCardLast4(m.card_last4)}
                       <span className="text-stone-400"> → </span>
                       {accountName(m.account_id)}
                     </span>
@@ -311,10 +311,10 @@ export default function EmailIngestSettings() {
                       <span className="min-w-0">
                         <span className="block truncate text-stone-800 dark:text-stone-200">
                           {row.merchant || issuerLabel(row.issuer)}
-                          {row.card_last4 && <span className="text-stone-400"> · ••{row.card_last4}</span>}
+                          {row.card_last4 && <span className="text-stone-400"> · ••{maskCardLast4(row.card_last4)}</span>}
                         </span>
                         <span className="block text-xs text-stone-500 dark:text-stone-400">
-                          {formatDate(row.transaction_date || row.created_at.slice(0, 10))}
+                          {formatDate(row.transaction_date || toDateString(new Date(row.created_at)))}
                           {detail ? ` · ${detail}` : ''}
                         </span>
                       </span>

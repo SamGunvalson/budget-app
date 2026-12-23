@@ -434,6 +434,14 @@ async function cacheTransactions(data, filters = {}, { fetchStartedAt } = {}) {
         !isNewer(row.id),
     )
     .map((row) => row.id);
+  if (filters.needsReview) {
+    // Missing from the review queue usually means reviewed on another device,
+    // not deleted: keep the row. Month reads and sync remove deleted rows.
+    for (const id of staleIds) {
+      await db.transactions.update(id, { needs_review: false });
+    }
+    return;
+  }
   if (staleIds.length) await db.transactions.bulkDelete(staleIds);
 }
 

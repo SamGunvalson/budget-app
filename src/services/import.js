@@ -424,9 +424,11 @@ function merchantWords(tx) {
  * have one alert between them, the second is still imported.
  *
  * The strongest evidence claims first: shared merchant word and same date,
- * then shared merchant word, then same date, then anything in the window.
+ * then shared merchant word, then same date, then anything in the window. The
+ * last group shares only the amount, so it is marked uncertain: it may well be
+ * a different purchase.
  *
- * @returns {Map<object, object>} CSV row → emailed transaction
+ * @returns {Map<object, { tx: object, uncertain: boolean }>} CSV row → emailed transaction
  */
 function matchEmailedTransactions(rows, emailed) {
   const byDate = (a, b) =>
@@ -473,7 +475,10 @@ function matchEmailedTransactions(rows, emailed) {
           (!sameMerchant || [...words].some((word) => entry.words.has(word))),
       );
       if (match) {
-        matches.set(row, match.tx);
+        matches.set(row, {
+          tx: match.tx,
+          uncertain: !sameMerchant && match.day !== day,
+        });
         claimed.add(match.tx);
       }
     }
@@ -487,8 +492,9 @@ function matchEmailedTransactions(rows, emailed) {
  * purchase (see matchEmailedTransactions).
  *
  * @param {object[]} transactions - Transactions to check
- * @returns {Promise<object[]>} Array of { rowIndex, existingTransaction, fromEmail }
- *   for possible dupes, in the order of `transactions`
+ * @returns {Promise<object[]>} Array of { rowIndex, existingTransaction, fromEmail, uncertain }
+ *   for possible dupes, in the order of `transactions`. `uncertain` matches
+ *   agree only on account and amount and are imported unless the user opts out.
  * @throws {Error} if existing transactions cannot be read — callers must not
  *   treat a failed check as "no duplicates".
  */
@@ -519,6 +525,12 @@ export async function checkDuplicates(transactions) {
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) {
+      if (error.code === "42703") {
+        // undefined_column: the app was updated before its database.
+        throw new Error(
+          "Could not check for duplicates: this server's database needs the email alert upgrade (sql_scripts/migrations/email_alert_ingest.sql). Nothing was imported.",
+        );
+      }
       throw new Error(
         `Could not check for duplicates: ${error.message || "query failed"}`,
       );
@@ -550,18 +562,26 @@ export async function checkDuplicates(transactions) {
     unexplained,
     existing.filter(isEmailed),
   );
-  const claimed = new Set(emailMatches.values());
+  const claimed = new Set(
+    [...emailMatches.values()].filter((m) => !m.uncertain).map((m) => m.tx),
+  );
   const unclaimed = existing.filter((e) => !claimed.has(e));
 
   const duplicates = [];
   transactions.forEach((tx) => {
     const emailed = emailMatches.get(tx);
-    const match = emailed || unclaimed.find((e) => sameDateAndAmount(e, tx));
+    // A same-date match is better evidence than an uncertain emailed one.
+    const sameDate =
+      !emailed || emailed.uncertain
+        ? unclaimed.find((e) => sameDateAndAmount(e, tx))
+        : undefined;
+    const match = sameDate || emailed?.tx;
     if (match) {
       duplicates.push({
         rowIndex: tx._rowIndex,
         existingTransaction: match,
         fromEmail: isEmailed(match),
+        uncertain: !sameDate && emailed.uncertain,
       });
     }
   });
@@ -607,6 +627,25 @@ export function groupDuplicatesForReview(
     });
   }
   return groups;
+}
+
+/**
+ * Groups to import unless the user unticks them: those whose every duplicate
+ * is uncertain, so a real purchase is not dropped on a matching amount alone.
+ *
+ * @param {{ key: number, rows: object[] }[]} groups - groupDuplicatesForReview() result
+ * @param {object[]} duplicates - checkDuplicates() result
+ * @returns {Set<number>} group keys
+ */
+export function defaultIncludedGroups(groups, duplicates) {
+  const certain = new Set(
+    duplicates.filter((d) => !d.uncertain).map((d) => d.rowIndex),
+  );
+  return new Set(
+    groups
+      .filter((group) => !group.rows.some((tx) => certain.has(tx._rowIndex)))
+      .map((group) => group.key),
+  );
 }
 
 /**

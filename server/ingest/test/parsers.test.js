@@ -1,5 +1,6 @@
 // Card-alert parsing. Fixtures are synthetic: they mirror the structure of
-// real alerts but contain no real addresses, card numbers or locations.
+// real alerts but contain no real addresses, card numbers, locations,
+// merchants, amounts or dates.
 // Keep it that way — this repository is public.
 
 import { test } from "node:test";
@@ -8,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { parseEmail, decodeEncodedWords } from "../src/mime.js";
-import { readAuthResults } from "../src/authenticity.js";
+import { addressDomain, readAuthResults } from "../src/authenticity.js";
 import { htmlToText } from "../src/text.js";
 import { parseAlert } from "../src/parsers/index.js";
 import { normalizeMerchant, parseAmountCents, parseMonthNameDate, parseUsDate } from "../src/values.js";
@@ -25,11 +26,11 @@ test("Wells Fargo purchase alert parses", () => {
       issuer: "wellsfargo",
       kind: "purchase",
       cardLast4: "1234",
-      amountCents: 136234,
-      transactionDate: "2026-12-22",
-      merchant: "The Home Depot",
-      merchantKey: "the home depot",
-      rawMerchant: "THE HOME DEPOT #1234 in SPRINGFIELD, IL, USA",
+      amountCents: 123456,
+      transactionDate: "2026-01-15",
+      merchant: "Example Hardware",
+      merchantKey: "example hardware",
+      rawMerchant: "EXAMPLE HARDWARE #1234 in SPRINGFIELD, IL, USA",
     },
   });
 });
@@ -42,11 +43,11 @@ test("Capital One purchase alert parses from the plain-text part", () => {
       issuer: "capitalone",
       kind: "purchase",
       cardLast4: "5678",
-      amountCents: 824,
-      transactionDate: "2026-11-23",
-      merchant: "Uber Eats",
-      merchantKey: "uber eats",
-      rawMerchant: "Uber Eats",
+      amountCents: 4567,
+      transactionDate: "2026-02-10",
+      merchant: "Example Cafe",
+      merchantKey: "example cafe",
+      rawMerchant: "Example Cafe",
     },
   });
 });
@@ -55,14 +56,14 @@ test("Capital One alert parses from HTML when there is no plain-text part", () =
   const email = { ...parseEmail(C1), text: null };
   const result = parseAlert(email);
   assert.equal(result.status, "parsed");
-  assert.equal(result.alert.amountCents, 824);
+  assert.equal(result.alert.amountCents, 4567);
   assert.equal(result.alert.cardLast4, "5678");
 });
 
 test("CRLF line endings parse the same", () => {
   const crlf = parseAlert(parseEmail(WF.replace(/\n/g, "\r\n")));
   assert.equal(crlf.status, "parsed");
-  assert.equal(crlf.alert.amountCents, 136234);
+  assert.equal(crlf.alert.amountCents, 123456);
 });
 
 test("encoded subject is decoded", () => {
@@ -119,10 +120,48 @@ test("DKIM from another domain does not authenticate the bank", () => {
   assert.equal(parseAlert(parseEmail(other)).status, "rejected");
 });
 
+test("a bank address in the display name does not count as the sender", () => {
+  assert.equal(addressDomain('"<alerts@wellsfargo.com>" <x@attacker.example>'), "attacker.example");
+  assert.equal(addressDomain('"a \\" <b@wellsfargo.com>" <x@attacker.example>'), "attacker.example");
+  assert.equal(addressDomain("(<alerts@wellsfargo.com>) x@attacker.example"), "attacker.example");
+  for (const from of ["<a@wellsfargo.com> <x@attacker.example>", "a@wellsfargo.com, x@attacker.example", '"open <a@wellsfargo.com>', ""]) {
+    assert.equal(addressDomain(from), null, from);
+  }
+  assert.equal(addressDomain("Wells Fargo <alerts@notify.wellsfargo.com>"), "notify.wellsfargo.com");
+  assert.equal(addressDomain("alerts@notify.wellsfargo.com"), "notify.wellsfargo.com");
+
+  // An encoded display name must not be decoded into an address either.
+  const encoded = `=?UTF-8?B?${Buffer.from("<alerts@wellsfargo.com>").toString("base64")}?=`;
+  const spoofed = WF.replace("From: Wells Fargo <alerts@notify.wellsfargo.com>", `From: ${encoded} <x@attacker.example>`);
+  assert.equal(parseAlert(parseEmail(spoofed)).reason, "unsupported_sender");
+  const twoSenders = WF.replace("From: Wells Fargo", "From: x@attacker.example\nFrom: Wells Fargo");
+  assert.equal(parseAlert(parseEmail(twoSenders)).reason, "unsupported_sender");
+});
+
+test("only the domain part of a DKIM identity counts", () => {
+  const verdict = (dkim) => readAuthResults([{ name: "authentication-results", value: `mx.google.com; ${dkim}` }]).dkimPassDomains;
+  assert.deepEqual(verdict("dkim=pass header.i=wellsfargo.com@attacker.example header.s=x"), ["attacker.example"]);
+  assert.deepEqual(verdict("dkim=pass header.i=alerts@notify.wellsfargo.com"), ["notify.wellsfargo.com"]);
+  assert.deepEqual(verdict("dkim=pass header.d=wellsfargo.com"), ["wellsfargo.com"]);
+});
+
+test("clauses smuggled in through the envelope address are not trusted", () => {
+  const smuggled = 'spf=pass smtp.mailfrom="a; dkim=pass header.i=@wellsfargo.com; dmarc=pass header.from=wellsfargo.com; b"@attacker.example';
+  for (const real of ["", "; dmarc=pass header.from=attacker.example"]) {
+    const headers = [
+      { name: "authentication-results", value: `mx.google.com; ${smuggled}${real}` },
+      { name: "from", value: "<alerts@wellsfargo.com>" },
+    ];
+    assert.equal(readAuthResults(headers).trusted, false);
+  }
+  const twice = "mx.google.com; dmarc=pass header.from=wellsfargo.com; dmarc=fail header.from=wellsfargo.com";
+  assert.equal(readAuthResults([{ name: "authentication-results", value: twice }]).trusted, false);
+});
+
 // ── Non-purchase alerts ────────────────────────────────────────────────────
 
 test("authentic non-purchase alert is skipped", () => {
-  const statement = WF.replace("You made a purchase of=C2=A0$1,362.34", "Your statement is ready");
+  const statement = WF.replace("You made a purchase of=C2=A0$1,234.56", "Your statement is ready");
   assert.deepEqual(parseAlert(parseEmail(statement)), {
     status: "skipped",
     reason: "unrecognized_alert",
@@ -133,7 +172,7 @@ test("authentic non-purchase alert is skipped", () => {
 // ── Values ─────────────────────────────────────────────────────────────────
 
 test("amounts parse to integer cents", () => {
-  assert.equal(parseAmountCents("$8.24"), 824);
+  assert.equal(parseAmountCents("$45.67"), 4567);
   assert.equal(parseAmountCents("$1,234,567.89"), 123456789);
   assert.equal(parseAmountCents("12"), 1200);
   assert.equal(parseAmountCents("0.10"), 10);
