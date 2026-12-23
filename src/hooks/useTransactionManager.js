@@ -12,6 +12,7 @@ import {
   skipTransactionOffline as skipTransaction,
   bulkConfirmTransactionsOffline as bulkConfirmTransactions,
   bulkSkipTransactionsOffline as bulkSkipTransactions,
+  markTransactionsReviewedOffline as markTransactionsReviewed,
 } from "../services/offlineAware";
 import { nextSelectAll, resolveBulkIds } from "../utils/selectionRules";
 
@@ -321,6 +322,39 @@ export default function useTransactionManager({
     }
   };
 
+  // ---------- Review (email imports) ----------
+  const applyReviewed = (results) => {
+    setTransactions((prev) => {
+      const map = new Map(results.map((r) => [r.id, r]));
+      return prev.map((t) => map.get(t.id) || t);
+    });
+  };
+
+  const handleMarkReviewed = async (id) => {
+    try {
+      applyReviewed(await markTransactionsReviewed([id]));
+      onDataChanged?.();
+      return true;
+    } catch (err) {
+      reportError(err?.message || "Failed to mark as reviewed.");
+      return false;
+    }
+  };
+
+  const handleBulkMarkReviewed = async (idsOverride) => {
+    setIsBulkBusy(true);
+    try {
+      const ids = resolveBulkIds(selectedIds, idsOverride);
+      applyReviewed(await markTransactionsReviewed(ids));
+      setSelectedIds(new Set());
+      onDataChanged?.();
+    } catch (err) {
+      reportError(err?.message || "Failed to mark as reviewed.");
+    } finally {
+      setIsBulkBusy(false);
+    }
+  };
+
   const handleBulkSkip = async (idsOverride) => {
     setIsBulkBusy(true);
     try {
@@ -381,6 +415,9 @@ export default function useTransactionManager({
     handleSkip,
     handleBulkConfirm,
     handleBulkSkip,
+    // Review
+    handleMarkReviewed,
+    handleBulkMarkReviewed,
     // Utility
     reset,
   };

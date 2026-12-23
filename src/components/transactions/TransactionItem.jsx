@@ -10,7 +10,10 @@ import { isValidInlineEdit } from '../../utils/transactionFormRules';
 const STATUS_CHIP_TONES = {
   pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
   planned: 'bg-stone-200/70 text-stone-600 dark:bg-stone-700 dark:text-stone-300',
+  review: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300',
 };
+
+const REVIEW_CHIP_TITLE = 'Imported from an email alert. Edit it or mark it reviewed.';
 
 function StatusChip({ tone, children }) {
   return (
@@ -241,7 +244,7 @@ function DropdownItem({ onClick, onClose, colorClass, children }) {
  * KebabMenu — single ⋮ button that opens a portal-rendered dropdown of row actions.
  * Uses fixed positioning so the dropdown is never clipped by the scrollable table container.
  */
-function KebabMenu({ transaction, isNotPosted, isTransfer, splitTransactionIds, onConfirm, onSkip, onRecalculate, onSplit, onEdit, onDelete }) {
+function KebabMenu({ transaction, isNotPosted, isTransfer, splitTransactionIds, onConfirm, onSkip, onRecalculate, onSplit, onEdit, onDelete, onMarkReviewed }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const btnRef = useRef(null);
@@ -296,6 +299,18 @@ function KebabMenu({ transaction, isNotPosted, isTransfer, splitTransactionIds, 
           className="min-w-40 rounded-xl border border-stone-200 bg-white py-1 shadow-lg dark:border-stone-700 dark:bg-stone-800"
           onMouseDown={(e) => e.stopPropagation()}
         >
+          {transaction.needs_review && onMarkReviewed && (
+            <DropdownItem
+              onClick={() => onMarkReviewed(transaction.id)}
+              onClose={close}
+              colorClass="text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-900/30"
+            >
+              <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Mark reviewed
+            </DropdownItem>
+          )}
           {isNotPosted && onConfirm && (
             <DropdownItem
               onClick={() => onConfirm(transaction.id)}
@@ -389,6 +404,7 @@ function KebabMenu({ transaction, isNotPosted, isTransfer, splitTransactionIds, 
  *  - onRecalculate(id): drop a hand edit so a generated payment follows its statement again
  *  - onSplit(transaction): open split modal for this transaction
  *  - splitTransactionIds: Set<string> of transaction IDs that have been split
+ *  - onMarkReviewed(id): clear the review flag of an email-imported transaction
  */
 const TransactionItem = forwardRef(function TransactionItem({
   transaction,
@@ -405,6 +421,7 @@ const TransactionItem = forwardRef(function TransactionItem({
   onRecalculate,
   onSplit,
   splitTransactionIds,
+  onMarkReviewed,
   isCompact = false,
   showRowDate = true,
   isGroupChild = false,
@@ -494,6 +511,11 @@ const TransactionItem = forwardRef(function TransactionItem({
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate text-[15px] font-semibold text-stone-900 dark:text-stone-100">{mobilePrimaryText}</span>
+                {transaction.needs_review && (
+                  <span title={REVIEW_CHIP_TITLE} className="inline-flex shrink-0">
+                    <StatusChip tone="review">Review</StatusChip>
+                  </span>
+                )}
                 {isPending && <StatusChip tone="pending">Pending</StatusChip>}
                 {isProjected && <StatusChip tone="planned">Planned</StatusChip>}
               </span>
@@ -544,6 +566,7 @@ const TransactionItem = forwardRef(function TransactionItem({
             onSplit={onSplit}
             onEdit={onEdit}
             onDelete={onDelete}
+            onMarkReviewed={onMarkReviewed}
           />
         </td>
       </tr>
@@ -659,6 +682,11 @@ const TransactionItem = forwardRef(function TransactionItem({
             className="min-w-0 truncate"
             onChange={(val) => onCellEdit(transaction.id, 'description', val)}
           />
+          {transaction.needs_review && (
+            <span title={REVIEW_CHIP_TITLE} className="inline-flex shrink-0">
+              <StatusChip tone="review">Review</StatusChip>
+            </span>
+          )}
           <TransactionStatusBadges
             isProjected={isProjected}
             isPending={isPending}
@@ -738,6 +766,7 @@ const TransactionItem = forwardRef(function TransactionItem({
           onSplit={onSplit}
           onEdit={onEdit}
           onDelete={onDelete}
+          onMarkReviewed={onMarkReviewed}
         />
       </td>
     </tr>

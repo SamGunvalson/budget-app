@@ -14,8 +14,10 @@ import { isAvailableCategory } from '../../utils/categoryArchive';
  *  - hasNonPosted: whether any selected transaction is pending/projected
  *  - onBulkConfirm(): confirm all selected pending/projected transactions
  *  - onBulkSkip(): skip all selected pending/projected transactions
+ *  - hasNeedsReview: whether any selected transaction awaits review (email import)
+ *  - onBulkMarkReviewed(): mark the selected imported transactions reviewed
  */
-export default function BulkActionBar({ selectedCount, categories, onRecategorize, onDelete, onDeselectAll, isBusy, hasNonPosted, onBulkConfirm, onBulkSkip }) {
+export default function BulkActionBar({ selectedCount, categories, onRecategorize, onDelete, onDeselectAll, isBusy, hasNonPosted, onBulkConfirm, onBulkSkip, hasNeedsReview, onBulkMarkReviewed }) {
   const [showRecategorize, setShowRecategorize] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
@@ -40,6 +42,22 @@ export default function BulkActionBar({ selectedCount, categories, onRecategoriz
           {/* Default action buttons */}
           {!showRecategorize && !showDeleteConfirm && (
             <>
+              {/* Mark imported transactions reviewed */}
+              {hasNeedsReview && onBulkMarkReviewed && (
+                <button
+                  type="button"
+                  title="Mark selected reviewed"
+                  onClick={onBulkMarkReviewed}
+                  disabled={isBusy}
+                  className="flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm font-semibold text-sky-800 shadow-sm transition-all hover:bg-sky-50 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-50 dark:border-sky-800 dark:bg-stone-800 dark:text-sky-300 dark:hover:bg-sky-900/30"
+                >
+                  <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span className="hidden sm:inline">Mark reviewed</span>
+                </button>
+              )}
+
               {/* Bulk Confirm for pending/projected */}
               {hasNonPosted && onBulkConfirm && (
                 <button

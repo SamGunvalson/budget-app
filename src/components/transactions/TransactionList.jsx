@@ -86,6 +86,7 @@ export default function TransactionList({
   accounts,
   emptyMessage,
   onConfirm,
+  onMarkReviewed,
   onSkip,
   onRecalculate,
   onSplit,
@@ -377,6 +378,7 @@ export default function TransactionList({
                   categories={categories}
                   accounts={accounts}
                   onConfirm={onConfirm}
+                  onMarkReviewed={onMarkReviewed}
                   onSkip={onSkip}
                   onRecalculate={onRecalculate}
                   onSplit={onSplit}

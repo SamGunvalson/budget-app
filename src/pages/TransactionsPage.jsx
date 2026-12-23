@@ -30,6 +30,7 @@ import {
   useAccounts,
   useUserPreference,
   usePendingReviewCount,
+  useNeedsReviewCount,
 } from '../hooks/queries';
 import BulkEditModal from '../components/transactions/BulkEditModal';
 import {
@@ -50,7 +51,7 @@ import { getFavoriteAccountIds } from '../services/accounts';
 import useMonthYear from '../hooks/useMonthYear';
 import useSessionState from '../hooks/useSessionState';
 import usePageActions from '../hooks/usePageActions';
-import { accentToneClasses } from '../utils/buttonClasses';
+import { accentToneClasses, buttonClasses } from '../utils/buttonClasses';
 import { getPartnership, getPartnerEmail, getPartnerId } from '../services/partnerships';
 import { createSplitExpense, getSplitTransactionIds, getSplitByTransaction, deleteSplitExpense, computeShares } from '../services/splitExpenses';
 import { getCurrentUser } from '../services/backend';
@@ -73,6 +74,9 @@ import DataUnavailable from '../components/common/DataUnavailable';
 // TransactionsPage
 // ================================================
 const PENDING_REVIEW_FILTERS = { statusFilter: 'pending' };
+// The imported queue shows every flagged row; ledger filters do not apply.
+const IMPORTED_REVIEW_FILTERS = {};
+const QUEUE_EYEBROWS = { pending: 'Pending review', imported: 'Imported from email' };
 
 
 // Shared by the desktop header buttons and the mobile floating actions.
@@ -97,7 +101,11 @@ export default function TransactionsPage() {
   const [searchParams] = useSearchParams();
   const accountFilterParam = searchParams.get('account') || '';
   const reviewPending = searchParams.get('status') === 'pending';
+  const reviewImported = !reviewPending && searchParams.get('review') === 'imported';
+  // All-dates queues replace the monthly/yearly ledger.
+  const queue = reviewPending ? 'pending' : reviewImported ? 'imported' : null;
   const pendingCount = usePendingReviewCount().data ?? 0;
+  const importedCount = useNeedsReviewCount().data ?? 0;
   const queryClient = useQueryClient();
 
   // Period state
@@ -105,8 +113,10 @@ export default function TransactionsPage() {
 
   // ── react-query data sources ───────────────────────────────────────────────
   // The Reports badge counts pending transactions across all dates.
-  const showYear = !reviewPending && viewMode === 'yearly';
-  const listFilters = reviewPending ? { status: 'pending' } : { month, year };
+  const showYear = !queue && viewMode === 'yearly';
+  const listFilters = reviewPending
+    ? { status: 'pending' }
+    : reviewImported ? { needsReview: true } : { month, year };
   const listQuery = useTransactions(listFilters, { enabled: !showYear });
   const yearlyTxQuery = useTransactionsForYear(year, { enabled: showYear });
   const txQuery = showYear ? yearlyTxQuery : listQuery;
@@ -157,14 +167,18 @@ export default function TransactionsPage() {
       ? ['transactions', 'year', year]
       : ['transactions', 'list', reviewPending
           ? { month: null, year: null, status: 'pending' }
-          : { month, year, status: null }];
+          : reviewImported
+            ? { month: null, year: null, status: null, needsReview: true }
+            : { month, year, status: null }];
     queryClient.setQueryData(key, (prev) => {
       const next = typeof updater === 'function' ? updater(prev ?? []) : updater;
-      return reviewPending ? next.filter((tx) => tx.status === 'pending') : next;
+      if (reviewPending) return next.filter((tx) => tx.status === 'pending');
+      if (reviewImported) return next.filter((tx) => tx.needs_review);
+      return next;
     });
-  }, [queryClient, showYear, reviewPending, year, month]);
+  }, [queryClient, showYear, reviewPending, reviewImported, year, month]);
 
-  const periodKey = reviewPending ? 'pending' : `${viewMode}-${month}-${year}`;
+  const periodKey = queue ?? `${viewMode}-${month}-${year}`;
 
   // Trigger initial auto-scroll once per period, but preserve user scroll
   // position during same-period data refreshes (e.g. saving edits).
@@ -190,7 +204,9 @@ export default function TransactionsPage() {
   });
 
   // The all-dates queue is independent of filters applied in the monthly or yearly ledger.
-  const filters = reviewPending ? PENDING_REVIEW_FILTERS : periodFilters;
+  const filters = reviewPending
+    ? PENDING_REVIEW_FILTERS
+    : reviewImported ? IMPORTED_REVIEW_FILTERS : periodFilters;
 
   // Modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -395,6 +411,14 @@ export default function TransactionsPage() {
   const hasNonPostedSelected = useMemo(
     () => hasNonPostedSelection(visibleSelectedIds, statusById),
     [visibleSelectedIds, statusById],
+  );
+  const hasNeedsReviewSelected = useMemo(
+    () => filteredSorted.some((t) => t.needs_review && visibleSelectedIds.has(t.id)),
+    [filteredSorted, visibleSelectedIds],
+  );
+  const unreviewedVisibleIds = useMemo(
+    () => (reviewImported ? filteredSorted.filter((t) => t.needs_review).map((t) => t.id) : []),
+    [reviewImported, filteredSorted],
   );
 
   // ---------- Group transactions for display ----------
@@ -787,7 +811,7 @@ export default function TransactionsPage() {
       {/* Main content */}
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {/* Page header */}
-        <PageHeader className="mb-6" eyebrow={reviewPending ? 'Pending review' : showYear ? String(year) : formatMonthYearLabel(month, year)} title="Transactions">
+        <PageHeader className="mb-6" eyebrow={queue ? QUEUE_EYEBROWS[queue] : showYear ? String(year) : formatMonthYearLabel(month, year)} title="Transactions">
           <div className="flex shrink-0 gap-2 sm:gap-3 mobile:hidden">
             <button
               type="button"
@@ -868,9 +892,13 @@ export default function TransactionsPage() {
         <nav aria-label="Transaction status" className="mb-4 flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-xl border border-stone-200 bg-stone-100/70 p-1 dark:border-stone-700 dark:bg-stone-800">
             {[
-              { key: 'all', label: 'All', to: '/app/transactions', active: !reviewPending },
+              { key: 'all', label: 'All', to: '/app/transactions', active: !queue },
               { key: 'pending', label: 'Pending', to: '/app/transactions?status=pending', active: reviewPending },
-            ].map((tab) => (
+              // Shown only when email ingest has produced something to review.
+              (importedCount > 0 || reviewImported) && {
+                key: 'imported', label: 'Imported', to: '/app/transactions?review=imported', active: reviewImported,
+              },
+            ].filter(Boolean).map((tab) => (
               <Link
                 key={tab.key}
                 to={tab.to}
@@ -887,12 +915,27 @@ export default function TransactionsPage() {
                     {pendingCount > 99 ? '99+' : pendingCount}
                   </span>
                 )}
+                {tab.key === 'imported' && importedCount > 0 && (
+                  <span className="rounded-full bg-sky-100 px-1.5 text-[11px] font-bold text-sky-800 dark:bg-sky-900/50 dark:text-sky-300">
+                    {importedCount > 99 ? '99+' : importedCount}
+                  </span>
+                )}
               </Link>
             ))}
           </div>
-          {reviewPending && <span className="text-sm text-stone-500 dark:text-stone-400">All dates</span>}
+          {queue && <span className="text-sm text-stone-500 dark:text-stone-400">All dates</span>}
+          {reviewImported && unreviewedVisibleIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => mgr.handleBulkMarkReviewed(unreviewedVisibleIds)}
+              disabled={mgr.isBulkBusy}
+              className={`ml-auto ${buttonClasses({ variant: 'secondary', size: 'sm' })}`}
+            >
+              {mgr.isBulkBusy ? 'Saving…' : `Mark all ${unreviewedVisibleIds.length} reviewed`}
+            </button>
+          )}
         </nav>
-        {isLoading && !reviewPending && (
+        {isLoading && !queue && (
           <div className="mb-6">
             <div className="inline-flex rounded-xl border border-stone-200 bg-stone-50/50 p-1 dark:border-stone-700 dark:bg-stone-700/50">
               {['monthly', 'yearly'].map((mode) => (
@@ -914,7 +957,7 @@ export default function TransactionsPage() {
         )}
 
         {/* Filters (full bar — only after load to avoid debounce setState loop) */}
-        {!isLoading && !reviewPending && (
+        {!isLoading && !queue && (
           <div className="mb-6">
             <TransactionFilters
                 categories={categories}
@@ -957,7 +1000,7 @@ export default function TransactionsPage() {
           </div>
         ) : listUnavailable ? (
           <DataUnavailable
-            eyebrow={reviewPending ? 'Pending review' : showYear ? String(year) : formatMonthYearLabel(month, year)}
+            eyebrow={queue ? QUEUE_EYEBROWS[queue] : showYear ? String(year) : formatMonthYearLabel(month, year)}
             title="Transactions unavailable"
             message="Couldn't load transactions for this period. Nothing has been changed."
             onRetry={() => txQuery.refetch()}
@@ -985,6 +1028,7 @@ export default function TransactionsPage() {
             categories={categories}
             accounts={accounts}
             onConfirm={handleConfirmWithSplit}
+            onMarkReviewed={mgr.handleMarkReviewed}
             onSkip={mgr.handleSkip}
             onRecalculate={handleRecalculate}
             onSplit={onSplitProp}
@@ -994,7 +1038,9 @@ export default function TransactionsPage() {
             onEditAll={handleEditAll}
             onDeleteAll={handleDeleteAll}
             emptyMessage={
-              reviewPending ? 'No pending transactions to review.' : showYear
+              reviewPending ? 'No pending transactions to review.'
+                : reviewImported ? 'Nothing to review. Imported transactions stay here until you edit them or mark them reviewed.'
+                : showYear
                 ? `No transactions for ${year}.`
                 : undefined
             }
@@ -1041,6 +1087,8 @@ export default function TransactionsPage() {
           hasNonPosted={hasNonPostedSelected}
           onBulkConfirm={() => mgr.handleBulkConfirm(visibleSelectedIds)}
           onBulkSkip={() => mgr.handleBulkSkip(visibleSelectedIds)}
+          hasNeedsReview={hasNeedsReviewSelected}
+          onBulkMarkReviewed={() => mgr.handleBulkMarkReviewed(visibleSelectedIds)}
           />
       </div>
 

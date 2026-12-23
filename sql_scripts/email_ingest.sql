@@ -86,6 +86,42 @@ CREATE TRIGGER trg_email_ingest_log_updated_at
   BEFORE INSERT OR UPDATE ON email_ingest_log
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- Review flag rules on every transaction UPDATE, whatever the write path
+-- (inline edits, bulk_update_transactions, the edit form, offline sync):
+--   • source_ref never changes after insert;
+--   • an update can clear needs_review but never set it (a stale offline copy
+--     must not re-flag a reviewed row; only ingest INSERTs flag rows);
+--   • editing a flagged row's details counts as reviewing it.
+CREATE OR REPLACE FUNCTION public.transactions_review_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+BEGIN
+  NEW.source_ref := OLD.source_ref;
+  IF OLD.needs_review IS NOT TRUE THEN
+    NEW.needs_review := FALSE;
+  ELSIF NEW.needs_review AND (
+       NEW.category_id      IS DISTINCT FROM OLD.category_id
+    OR NEW.description      IS DISTINCT FROM OLD.description
+    OR NEW.payee            IS DISTINCT FROM OLD.payee
+    OR NEW.amount           IS DISTINCT FROM OLD.amount
+    OR NEW.account_id       IS DISTINCT FROM OLD.account_id
+    OR NEW.transaction_date IS DISTINCT FROM OLD.transaction_date
+    OR NEW.is_income        IS DISTINCT FROM OLD.is_income
+  ) THEN
+    NEW.needs_review := FALSE;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_transactions_review_guard ON transactions;
+CREATE TRIGGER trg_transactions_review_guard
+  BEFORE UPDATE ON transactions
+  FOR EACH ROW EXECUTE FUNCTION public.transactions_review_guard();
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 2. RLS (mirrored in rls_complete.sql). The log has no INSERT/UPDATE policy:
 --    only the SECURITY DEFINER functions below write it.

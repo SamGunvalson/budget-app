@@ -281,7 +281,39 @@ import {
   bulkSkipTransactions as _bulkSkipTransactions,
   getTransactionsForYear as _getTransactionsForYear,
   getPendingReviewCount as _getPendingReviewCount,
+  getNeedsReviewCount as _getNeedsReviewCount,
+  markTransactionsReviewed as _markTransactionsReviewed,
 } from "./transactions";
+
+// Fields whose change counts as reviewing an imported transaction. Mirrors the
+// `transactions_review_guard` trigger (sql_scripts/email_ingest.sql) so queued
+// offline edits look the same locally as they will after sync.
+const REVIEW_CLEARING_FIELDS = [
+  "category_id",
+  "description",
+  "payee",
+  "amount",
+  "account_id",
+  "transaction_date",
+  "is_income",
+];
+
+/**
+ * Apply the review-flag rules to a local update: an update never sets
+ * `needs_review`, and changing a flagged row's details clears it.
+ */
+export function applyReviewRule(existing, fields) {
+  const next = { ...fields };
+  if (!existing?.needs_review) {
+    if ("needs_review" in next) next.needs_review = false;
+    return next;
+  }
+  const edited = REVIEW_CLEARING_FIELDS.some(
+    (key) => key in next && next[key] !== existing[key],
+  );
+  if (edited) next.needs_review = false;
+  return next;
+}
 
 /**
  * Fetch transactions — cache-first SWR.
@@ -293,7 +325,7 @@ import {
  */
 export async function getTransactionsOffline(filters = {}) {
   return swrRead({
-    key: `transactions:${filters.month ?? ""}-${filters.year ?? ""}-${filters.status ?? ""}`,
+    key: `transactions:${filters.month ?? ""}-${filters.year ?? ""}-${filters.status ?? ""}${filters.needsReview ? "-review" : ""}`,
     table: "transactions",
     readCache: () => readTransactionsFromCache(filters),
     fetchFresh: () => _getTransactions(filters),
@@ -316,6 +348,9 @@ async function readTransactionsFromCache(filters = {}) {
   }
   if (filters.status && filters.status !== "all") {
     rows = rows.filter((r) => r.status === filters.status);
+  }
+  if (filters.needsReview) {
+    rows = rows.filter((r) => r.needs_review === true);
   }
 
   // Attach cached category/account joins so the shape matches PostgREST output.
@@ -363,6 +398,7 @@ function matchesTransactionScope(tx, filters = {}) {
   ) {
     return false;
   }
+  if (filters.needsReview && tx.needs_review !== true) return false;
 
   return true;
 }
@@ -493,7 +529,9 @@ async function queueTransactionUpdates(changes) {
   const now = new Date().toISOString();
   const queued = [];
   for (const { row, fields } of changes) {
-    queued.push(await withLocalJoins({ ...row, ...fields, updated_at: now }));
+    queued.push(
+      await withLocalJoins({ ...row, ...applyReviewRule(row, fields), updated_at: now }),
+    );
   }
   await queueRows("transactions", queued, "update");
   return queued;
@@ -606,7 +644,7 @@ export async function updateTransactionOffline(id, updates) {
 
   const updated = await withLocalJoins({
     ...existing,
-    ...updates,
+    ...applyReviewRule(existing, updates),
     updated_at: new Date().toISOString(),
   });
   await putOffline(
@@ -1238,6 +1276,37 @@ async function readTransactionsForYearFromCache({ year }) {
     (b.transaction_date || "").localeCompare(a.transaction_date || ""),
   );
   return rows;
+}
+
+/**
+ * Count of imported transactions awaiting review — server first, fall back to IndexedDB.
+ */
+export async function getNeedsReviewCountOffline() {
+  const result = await tryOnline(() => _getNeedsReviewCount());
+  if (!result.offline) return result.data;
+  const rows = await db.transactions.toArray();
+  return rows.filter((r) => !r.deleted_at && r.needs_review === true).length;
+}
+
+/**
+ * Mark imported transactions as reviewed (clears `needs_review`).
+ * @param {string[]} ids
+ * @returns {Promise<Object[]>} the updated transactions
+ */
+export async function markTransactionsReviewedOffline(ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+  const result = await tryOnlineWrite("transactions", ids, () => _markTransactionsReviewed(ids));
+  if (!result.offline) {
+    await cacheWrittenTransactions(result.data);
+    return result.data;
+  }
+  const changes = [];
+  for (const id of ids) {
+    const row = await db.transactions.get(id);
+    if (!row || row.deleted_at || !row.needs_review) continue;
+    changes.push({ row, fields: { needs_review: false } });
+  }
+  return queueTransactionUpdates(changes);
 }
 
 /**

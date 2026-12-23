@@ -208,6 +208,9 @@ test('email ingest policies are mirrored in complete RLS and the ingest API stay
   assert.match(setup, /retry_email_alerts[\s\S]*?v_user uuid := auth\.uid\(\);[\s\S]*?WHERE user_id = v_user/);
   assert.match(setup, /REVOKE EXECUTE ON FUNCTION public\.retry_email_alerts\(\) FROM PUBLIC, anon;/);
   assert.match(setup, /GRANT SELECT, DELETE ON email_ingest_log TO authenticated;/);
+  // Edits clear the review flag on every write path; updates can never set it.
+  assert.match(setup, /CREATE TRIGGER trg_transactions_review_guard\s+BEFORE UPDATE ON transactions/);
+  assert.match(setup, /NEW\.source_ref := OLD\.source_ref;\s+IF OLD\.needs_review IS NOT TRUE THEN\s+NEW\.needs_review := FALSE;/);
   // Fresh installs grant all public tables after setup; the log must stay read/delete.
   const grantsFile = readSqlFile('local/99_grants.sql');
   const blanket = grantsFile.indexOf('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;');

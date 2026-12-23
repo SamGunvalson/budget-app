@@ -79,26 +79,21 @@ docker compose --env-file .env.selfhost exec -T db \
 (Export `EMAIL_INGEST_PASSWORD` in your shell first, or paste the value in.) A
 **fresh** volume does both automatically when `EMAIL_INGEST_PASSWORD` is set.
 
-Find your user id, then turn ingest on and map each card to an account
-(replace the placeholders; `issuer` is `wellsfargo` or `capitalone`):
+Then, in the app, open **Settings → Email import**:
 
-```bash
-docker compose --env-file .env.selfhost exec -T db psql -U postgres -d postgres <<'SQL'
-SELECT id FROM auth.users WHERE email = 'you@example.com';
+1. Turn on **Import card alerts**.
+2. Add each card: the bank, its last four digits and the account it posts to.
+3. Optionally choose a fallback category (otherwise an *Uncategorized*
+   category is created on first use).
+4. Copy your user id (shown at the bottom of that section) into
+   `INGEST_USER_ID`.
 
-INSERT INTO email_ingest_settings (user_id) VALUES ('<user id>')
-  ON CONFLICT (user_id) DO UPDATE SET enabled = TRUE;
+Alerts for a card with no mapping wait as `unmapped_card`. After you add the
+mapping, the settings page offers **Import now** to bring them in.
 
-INSERT INTO alert_card_mappings (user_id, issuer, card_last4, account_id)
-SELECT user_id, 'wellsfargo', '1234', id FROM accounts
-WHERE user_id = '<user id>' AND name = '<account name in the app>';
-SQL
-```
-
-Put the user id in `INGEST_USER_ID`. Alerts for a card with no mapping are
-kept as `unmapped_card`; after adding the mapping, run
-`SELECT retry_email_alerts();` as that user (the app's settings will offer
-this) to import them.
+Imported transactions are counted right away and flagged for review. They
+appear under **Transactions → Imported**, where editing one or choosing
+**Mark reviewed** clears the flag.
 
 ### 5. Authorize Gmail (once)
 
@@ -137,7 +132,8 @@ docker compose --env-file .env.selfhost logs -f ingest
 - **"Gmail authorization expired or was revoked"**: run `authorize` again. If
   it happens weekly, the OAuth app is still in *Testing* (setup step 2.3).
 - **Nothing arrives**: check that the filter applies the label, then look at
-  `email_ingest_log` for the message's status.
+  *Recent alerts* in Settings → Email import (or `email_ingest_log`) for the
+  message's status.
 - **`rejected`**: the email failed Gmail's sender authentication. If a real
   bank email is rejected, open an issue with the `Authentication-Results`
   header (remove your address first).

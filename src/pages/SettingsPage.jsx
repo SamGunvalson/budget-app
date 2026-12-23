@@ -5,6 +5,7 @@ import TopBar from '../components/common/TopBar';
 import PageHeader from '../components/common/PageHeader';
 import ExportData from '../components/common/ExportData';
 import ImportCSV from '../components/transactions/ImportCSV';
+import EmailIngestSettings from '../components/settings/EmailIngestSettings';
 import BudgetImportModal from '../components/budgets/BudgetImportModal';
 import { useCategories, useAccounts, useUserPreference } from '../hooks/queries';
 import useThresholds from '../hooks/useThresholds';
@@ -799,6 +800,9 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
+
+        {/* ── Email import ─────────────────────────────── */}
+        <EmailIngestSettings />
 
         {/* ── Change Password ──────────────────────────── */}
         <section className="animate-fade-in-up rounded-2xl border border-stone-200/60 bg-white p-6 shadow-md shadow-stone-200/30 dark:border-stone-700 dark:bg-stone-800 dark:shadow-none">

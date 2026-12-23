@@ -694,6 +694,50 @@ test("OFF-3: offline writes to a pending row do not attempt a flush", async () =
   assert.equal((await db.transactions.get("t1")).amount, 300);
 });
 
+// ── Email ingest: the review flag mirrors the database trigger ──
+
+test("REVIEW: applyReviewRule never lets an update set the flag on a reviewed row", async () => {
+  const { offlineAware } = await loadOfflineAware();
+  const { applyReviewRule } = offlineAware;
+  assert.deepEqual(applyReviewRule({ needs_review: false }, { needs_review: true }), { needs_review: false });
+  assert.deepEqual(applyReviewRule({}, { amount: 5 }), { amount: 5 });
+});
+
+test("REVIEW: applyReviewRule clears the flag only when a detail actually changes", async () => {
+  const { offlineAware } = await loadOfflineAware();
+  const { applyReviewRule } = offlineAware;
+  const flagged = { needs_review: true, description: null, amount: 824, category_id: "c1" };
+  assert.equal(applyReviewRule(flagged, { description: "Lunch" }).needs_review, false);
+  assert.equal(applyReviewRule(flagged, { category_id: "c2" }).needs_review, false);
+  assert.equal("needs_review" in applyReviewRule(flagged, { amount: 824 }), false);
+  assert.equal("needs_review" in applyReviewRule(flagged, { notes_unrelated: "x" }), false);
+  assert.equal(applyReviewRule(flagged, { needs_review: false }).needs_review, false);
+});
+
+test("REVIEW: an offline edit of a flagged row clears the flag", async () => {
+  const { offlineAware, db } = await loadOfflineAware();
+  await db.transactions.put({ id: "t1", amount: 824, description: null, needs_review: true });
+  await offlineAware.updateTransactionOffline("t1", { description: "Lunch" });
+  const row = await db.transactions.get("t1");
+  assert.equal(row.needs_review, false);
+  assert.equal(row.description, "Lunch");
+});
+
+test("REVIEW: marking reviewed offline queues only flagged, live rows", async () => {
+  const { offlineAware, db } = await loadOfflineAware();
+  await db.transactions.bulkPut([
+    { id: "t1", amount: 1, needs_review: true },
+    { id: "t2", amount: 2, needs_review: false },
+    { id: "t3", amount: 3, needs_review: true, deleted_at: "2026-12-01T00:00:00Z" },
+  ]);
+  const queued = await offlineAware.markTransactionsReviewedOffline(["t1", "t2", "t3", "missing"]);
+  assert.deepEqual(queued.map((r) => r.id), ["t1"]);
+  assert.equal((await db.transactions.get("t1")).needs_review, false);
+  assert.equal((await db.transactions.get("t1"))._offline, 1);
+  assert.equal((await db.transactions.get("t2"))._offline, undefined);
+  assert.deepEqual(await offlineAware.markTransactionsReviewedOffline([]), []);
+});
+
 // ── APP-1: the remaining transaction actions go through offline wrappers ──
 
 const seedLookups = async (db) => {

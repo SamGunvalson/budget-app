@@ -236,7 +236,15 @@ Live-row indexes cover user/date, category, account, transfer group, and
 user/month; there is also a user/status/date index. `(user_id, source_ref)` is unique where
 `source_ref` is not null, **including deleted rows**, so a deleted imported
 transaction is never re-imported. A partial `(user_id, transaction_date DESC)`
-index covers live rows with `needs_review`. Recurring deduplication is
+index covers live rows with `needs_review`.
+
+The invoker `transactions_review_guard()` BEFORE UPDATE trigger (installed by
+[email_ingest.sql](../sql_scripts/email_ingest.sql)) keeps `source_ref`
+unchanged, never lets an update set `needs_review` (only ingest inserts flag
+rows, so a stale offline copy cannot re-flag a reviewed row), and clears it
+when an update changes a flagged row's category, description, payee, amount,
+account, date, or `is_income`. Clients mark a row reviewed by updating
+`needs_review` to false. Recurring deduplication is
 unique `(recurring_template_id, recurring_occurrence_date, account_id)` for
 live rows with non-null template and occurrence. Account ID permits two transfer
 legs for the same occurrence. The core base also includes the generation
