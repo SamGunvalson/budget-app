@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
+import { SourceTextModule, SyntheticModule } from 'node:vm';
+import * as React from 'react';
+import { createRoot } from 'react-dom/client';
+import * as jsxRuntime from 'react/jsx-runtime';
+import { transformWithEsbuild } from 'vite';
+import * as authContext from '../src/contexts/authContextValue.js';
+import * as safeModeContext from '../src/contexts/safeModeContextValue.js';
+import * as helpers from '../src/utils/helpers.js';
 import {
   formatAxisDollar,
   formatCurrency,
@@ -166,4 +175,88 @@ test('today + 30 days via local parts is exactly 30 local days ahead', () => {
   const parsed = new Date(`${toDateString(d)}T00:00:00`);
   const startOfBase = new Date(2026, 0, 31);
   assert.equal(Math.round((parsed - startOfBase) / 86400000), 30);
+});
+
+// ── Toggling: the render it triggers must already use the new setting ──
+
+/** The real SafeModeProvider, with only the stored preference replaced. */
+async function loadSafeModeProvider(preferences) {
+  const url = new URL('../src/contexts/SafeModeContext.jsx', import.meta.url);
+  const { code } = await transformWithEsbuild(readFileSync(url, 'utf8'), 'SafeModeContext.jsx', {
+    jsx: 'automatic',
+    jsxDev: false,
+  });
+  const dependencies = {
+    react: React,
+    'react/jsx-runtime': jsxRuntime,
+    '../services/offlineAware': preferences,
+    '../utils/helpers': helpers,
+    './authContextValue': authContext,
+    './safeModeContextValue': safeModeContext,
+  };
+  const module = new SourceTextModule(code);
+  await module.link((specifier) => {
+    const exports = dependencies[specifier];
+    assert.ok(exports, `Unexpected import ${specifier}`);
+    return new SyntheticModule(Object.keys(exports), function () {
+      for (const [name, value] of Object.entries(exports)) this.setExport(name, value);
+    });
+  });
+  await module.evaluate();
+  return module.namespace.SafeModeProvider;
+}
+
+/** Just enough DOM for react-dom to mount a tree that renders no elements. */
+function fakeContainer() {
+  const ownerDocument = { nodeType: 9, addEventListener() {}, activeElement: null };
+  return { nodeType: 1, tagName: 'DIV', ownerDocument, addEventListener() {}, textContent: '' };
+}
+
+test('toggling safe mode masks and unmasks in the render it triggers', async (t) => {
+  const saved = [];
+  const SafeModeProvider = await loadSafeModeProvider({
+    getUserPreferenceOffline: async () => ({ enabled: false }),
+    setUserPreferenceOffline: async (key, value) => { saved.push([key, value]); },
+  });
+
+  const globals = { window: globalThis.window, act: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  globalThis.window = { HTMLIFrameElement: class {} }; // react-dom checks focus against it
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot(fakeContainer());
+  t.after(async () => {
+    await React.act(async () => root.unmount());
+    globalThis.window = globals.window;
+    globalThis.IS_REACT_ACT_ENVIRONMENT = globals.act;
+  });
+
+  // Whatever the last render produced is what stays on screen: nothing
+  // re-renders the page after the provider's effects run.
+  let safeMode;
+  let onScreen;
+  function Probe() {
+    safeMode = React.useContext(safeModeContext.SafeModeContext);
+    onScreen = [maskAccountName('Rewards Visa'), maskCardLast4('1234')];
+    return null;
+  }
+  await React.act(async () => root.render(
+    React.createElement(authContext.default.Provider, { value: { session: { user: { id: 'user-a' } } } },
+      React.createElement(SafeModeProvider, null, React.createElement(Probe))),
+  ));
+  const real = ['Rewards Visa', '1234'];
+  assert.equal(safeMode.isReady, true);
+  assert.deepEqual(onScreen, real);
+
+  for (const expected of [true, false, true]) {
+    await React.act(async () => safeMode.toggleSafeMode());
+    assert.equal(safeMode.isSafeMode, expected);
+    if (expected) {
+      assert.match(onScreen[0], /^Account [A-Z]$/);
+      assert.equal(onScreen[1], '••••');
+    } else {
+      assert.deepEqual(onScreen, real);
+    }
+  }
+  assert.deepEqual(saved.map(([key, value]) => [key, value.enabled]), [
+    ['safe_mode', true], ['safe_mode', false], ['safe_mode', true],
+  ]);
 });
