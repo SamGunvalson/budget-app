@@ -425,11 +425,13 @@ $$;
 -- A purchase that a recurring template already put in the register. Returns the
 -- transaction to link the alert to, or NULL to import it as a new one. It must
 -- be the only live, unclaimed recurring expense on the same account with the
--- same amount within 3 days of the alert. An unposted match (and any companion
+-- same amount within 3 days of the alert. When several fit, it is the only one of
+-- them whose payee or description is named in the alert's merchant. An unposted match (and any companion
 -- leg) takes the alert's date and is posted. A split one stays pending, because
 -- the app records the split expense when it confirms the row.
+DROP FUNCTION IF EXISTS ingest.match_recurring(uuid, uuid, bigint, date);
 CREATE OR REPLACE FUNCTION ingest.match_recurring(
-  p_user_id uuid, p_account_id uuid, p_amount bigint, p_transaction_date date
+  p_user_id uuid, p_account_id uuid, p_amount bigint, p_transaction_date date, p_merchant text
 )
 RETURNS uuid
 LANGUAGE plpgsql
@@ -437,13 +439,21 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_ids uuid[];
+  v_named uuid[];
+  -- Padded with spaces so that only whole words match.
+  v_merchant text := ' ' || ingest.merchant_key(p_merchant) || ' ';
   v_group uuid;
   v_split boolean;
 BEGIN
   -- The rows are locked so that the user cannot delete or edit the match before
   -- the alert is linked to it.
-  SELECT array_agg(m.id) INTO v_ids
-  FROM (SELECT t.id
+  SELECT array_agg(m.id), array_agg(m.id) FILTER (WHERE m.named) INTO v_ids, v_named
+  FROM (SELECT t.id,
+    -- Keys under 3 letters are too short to identify a merchant.
+    EXISTS (
+      SELECT 1 FROM unnest(ARRAY[ingest.merchant_key(t.payee), ingest.merchant_key(t.description)]) k
+      WHERE length(k) >= 3 AND strpos(v_merchant, ' ' || k || ' ') > 0
+    ) AS named
   FROM transactions t
   JOIN recurring_templates r ON r.id = t.recurring_template_id AND r.user_id = t.user_id
   JOIN categories c ON c.id = t.category_id
@@ -463,6 +473,9 @@ BEGIN
       SELECT 1 FROM email_ingest_log l
       WHERE l.user_id = p_user_id AND l.transaction_id = t.id AND l.kind = 'purchase')
   FOR UPDATE OF t) m;
+  IF cardinality(v_ids) > 1 THEN
+    v_ids := v_named;
+  END IF;
   IF cardinality(v_ids) IS DISTINCT FROM 1 THEN
     RETURN NULL;
   END IF;
@@ -519,7 +532,7 @@ BEGIN
     SELECT 1 FROM transactions WHERE user_id = p_user_id AND source_ref = v_source_ref
   ) THEN
     out_transaction_id := ingest.match_recurring(
-      p_user_id, v_account.id, p_amount, p_transaction_date);
+      p_user_id, v_account.id, p_amount, p_transaction_date, p_merchant);
     IF out_transaction_id IS NOT NULL THEN
       out_status := 'imported';
       out_reason := 'Matched a recurring transaction.';

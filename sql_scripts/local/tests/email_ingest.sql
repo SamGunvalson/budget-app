@@ -137,6 +137,29 @@ DO $$ BEGIN
  ASSERT (SELECT v->>'transaction_id' FROM r WHERE k='r1')=(SELECT id::text FROM transactions WHERE amount=1111 AND recurring_template_id IS NOT NULL);
 END $$;
 
+-- equal charges a day apart are told apart by the merchant name
+INSERT INTO recurring_templates(id,user_id,account_id,category_id,description,payee,amount,frequency,start_date)
+SELECT ('40000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001',d,p,4444,'monthly',current_date
+FROM (VALUES (5,'Claude','Anthropic'),(6,'ChatGPT','OpenAI')) v(n,d,p);
+INSERT INTO transactions(user_id,account_id,category_id,amount,description,payee,transaction_date,status,recurring_template_id,recurring_occurrence_date)
+SELECT user_id,account_id,category_id,amount,description,payee,current_date+(description='Claude')::int,'pending',id,current_date+(description='Claude')::int
+FROM recurring_templates WHERE amount=4444;
+SET LOCAL ROLE email_ingest;
+-- Neither is named, or both are: still ambiguous.
+INSERT INTO r SELECT 't0',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','t0','wellsfargo','1234',4444,current_date,'Claudette Cafe');
+INSERT INTO r SELECT 't1',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','t1','wellsfargo','1234',4444,current_date,'Claude ChatGPT');
+INSERT INTO r SELECT 't2',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','t2','wellsfargo','1234',4444,current_date,'Openai *chatgpt Subscr');
+INSERT INTO r SELECT 't3',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','t3','wellsfargo','1234',4444,current_date,'Anthropic* Claude Sub');
+RESET ROLE;
+DO $$ BEGIN
+ ASSERT (SELECT count(*)=2 FROM transactions WHERE source_ref IN ('email:t0','email:t1'));
+ ASSERT NOT EXISTS (SELECT 1 FROM transactions WHERE source_ref IN ('email:t2','email:t3'));
+ ASSERT (SELECT v->>'transaction_id' FROM r WHERE k='t2')=(SELECT id::text FROM transactions WHERE amount=4444 AND description='ChatGPT');
+ ASSERT (SELECT v->>'transaction_id' FROM r WHERE k='t3')=(SELECT id::text FROM transactions WHERE amount=4444 AND description='Claude');
+ ASSERT (SELECT bool_and(status='posted') FROM transactions WHERE recurring_template_id IN ('40000000-0000-0000-0000-000000000005','40000000-0000-0000-0000-000000000006'));
+END $$;
+
 -- bills: unmapped, link, nearest occurrence, credit, posted, reapply, card payment
 INSERT INTO recurring_templates(id,user_id,account_id,category_id,description,amount,frequency,start_date)
 SELECT ('50000000-0000-0000-0000-00000000000'||n)::uuid, u, u, c,'Util '||n,5000,'monthly',current_date
