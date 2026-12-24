@@ -523,7 +523,9 @@ fixed-search-path SECURITY DEFINER entry points, and no table privileges:
   account (`unmapped_card` when none; `account_unavailable` when closed or
   inactive). If exactly one live recurring expense on that account has the same
   amount, is dated within 3 days of the alert, and is not yet claimed by an
-  alert, the log row points to it (`imported`, reason "Matched a recurring
+  alert (or, when several do, exactly one of them has a payee or description of
+  3+ letters appearing as whole words in the alert's merchant, both compared as
+  `ingest.merchant_key`), the log row points to it (`imported`, reason "Matched a recurring
   transaction.") and nothing is inserted; transfer templates are excluded. A
   `projected`/`pending` match and its companion legs take the alert date and
   become `posted`, or `pending` for a split template so that confirming it in
@@ -730,6 +732,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.19
+**Document version**: 3.20
 
 **Last updated**: 2026-12-24

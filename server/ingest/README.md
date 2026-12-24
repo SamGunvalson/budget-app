@@ -115,8 +115,12 @@ A charge from a recurring transaction is not added a second time. If exactly
 one recurring expense on the card's account has the same amount within 3 days,
 the alert is linked to it: it takes the alert's date and is posted. A split one
 becomes pending instead, so that confirming it records the split. These rows do
-not appear under **Imported**. If the amount differs or two rows could match,
-the alert is imported as usual and you delete the extra one.
+not appear under **Imported**.
+
+When two or more rows fit, such as two $20 subscriptions a day apart, the one
+whose payee or description appears in the alert's merchant name is linked. If
+the amount differs, or the names don't single out one row, the alert is imported
+as usual and you delete the extra one.
 
 ### Bills
 
