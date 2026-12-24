@@ -284,7 +284,10 @@ When both arrays are supplied their filters intersect; an empty array matches
 nothing. The fixed-search-path SECURITY DEFINER RPC only updates owned, live
 recurring rows with projected/pending status on or after the cutoff, preserving
 posted transactions and past rows. Execution is authenticated-only. Template
-refresh uses template-family IDs (including inactive children); orphan cleanup
+refresh, pause and resume pass template-family IDs (including inactive children)
+with the IDs of rows scheduled for today or later: a row whose original
+occurrence has passed but was moved to an upcoming date is kept, because
+generation would not recreate it. Deleting a template clears those too. Orphan cleanup
 uses transaction IDs and tomorrow's cutoff. No transaction policies are widened.
 
 ### Table: `recurring_templates`
@@ -467,11 +470,12 @@ INSERT/UPDATE `WITH CHECK` also requires an owned account.
 | `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
 | `issuer` | TEXT | Required; `^[a-z0-9_]{1,32}$`: `xcelenergy`, `centerpoint`, `invoicecloud` |
 | `account_last4` | TEXT | Required; last four of the account digits shown in the email |
-| `biller` | TEXT | Required; 1–200 chars; display name |
+| `biller` | TEXT | Required; 1–200 chars; name from the bill, part of the match |
 | `recurring_template_id` | UUID | Required; unique; FK to recurring templates, cascade delete |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
 
-Unique `(user_id, issuer, account_last4)`. Owner-only RLS; INSERT/UPDATE
+Unique `(user_id, issuer, account_last4, lower(biller))`, because one issuer
+(InvoiceCloud) serves many billers. Owner-only RLS; INSERT/UPDATE
 `WITH CHECK` also requires an owned template.
 
 #### Table: `email_ingest_log`
@@ -533,13 +537,15 @@ fixed-search-path SECURITY DEFINER entry points, and no table privileges:
   p_account_last4 TEXT, p_amount BIGINT, p_due_date DATE, p_biller TEXT)` returns
   the same JSONB and treats repeats the same way. Amount 0 means no payment is
   due; the due date must be within the past 366 and next 120 days. A bill past
-  its due date is `skipped`; an account without a mapping is `unmapped_bill`.
+  its due date is `skipped`; an account without a mapping for that issuer,
+  last four and biller (ignoring case) is `unmapped_bill`.
   Otherwise it takes the template's occurrence scheduled nearest the due date,
   within 15 days (`no_recurring_match` when none). A posted or user-deleted
   occurrence is left alone (`skipped`). An unposted one takes the bill's amount
   and due date, keeps its status and `recurring_occurrence_date`, and is
   confirmed as usual; when no payment is due it is soft-deleted with
   `occurrence_skipped`. Income, transfer and linked-account rows never match.
+  The occurrence is locked first, so a confirmation made at the same time wins.
   A bill does not claim its row, so the card alert for its payment still links to it.
 - `ingest.record_email_event(p_user_id UUID, p_message_id TEXT, p_status TEXT,
   p_reason TEXT DEFAULT NULL, p_issuer TEXT DEFAULT NULL)` returns void; logs a
@@ -724,6 +730,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.18
+**Document version**: 3.19
 
 **Last updated**: 2026-12-24

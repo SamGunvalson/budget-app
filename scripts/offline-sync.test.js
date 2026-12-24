@@ -738,6 +738,32 @@ test("REVIEW: marking reviewed offline queues only flagged, live rows", async ()
   assert.deepEqual(await offlineAware.markTransactionsReviewedOffline([]), []);
 });
 
+test("REVIEW: an offline review alone pushes only the flag; with another edit the whole row", async () => {
+  const { offlineAware, db } = await loadOfflineAware();
+  const { sync } = await loadSync();
+  const flagged = (id) => ({ id, user_id: "u", amount: 100, payee: null, needs_review: true });
+  await db.transactions.bulkPut(["only", "later", "earlier"].map(flagged));
+  await db.transactions.put({ ...flagged("new"), _offline: 1, _action: "create", _offlineAt: "x" });
+  const payload = async (id) =>
+    sync.buildPushPayload("transactions", await db.transactions.get(id), "u");
+
+  await offlineAware.updateTransactionOffline("earlier", { status: "posted" });
+  await offlineAware.markTransactionsReviewedOffline(["only", "later", "earlier", "new"]);
+  assert.deepEqual(await payload("only"), { id: "only", needs_review: false });
+  // Reviewing again must not lose the narrowing, nor add it to a wider change.
+  for (const id of ["earlier", "new"]) {
+    const sent = await payload(id);
+    assert.equal(sent.amount, 100, id);
+    assert.equal(sent.needs_review, false, id);
+    assert.equal("_reviewOnly" in sent, false, id);
+  }
+
+  await offlineAware.updateTransactionOffline("later", { amount: 250 });
+  assert.equal((await payload("later")).amount, 250);
+  await offlineAware.bulkUpdateTransactionsOffline([{ id: "only", category_id: "c9" }]);
+  assert.equal((await payload("only")).category_id, "c9");
+});
+
 test("REVIEW: a row reviewed on another device leaves the queue but stays in the mirror", async () => {
   setOnline(true);
   let release;

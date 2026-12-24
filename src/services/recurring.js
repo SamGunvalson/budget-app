@@ -322,7 +322,7 @@ export async function getRecurringTemplateById(id) {
   const { data, error } = await db
     .from("recurring_templates")
     .select(
-      "id, description, amount, is_transfer, is_split, split_method, split_payer, split_partner_share_pct",
+      "id, description, amount, category_id, is_transfer, is_split, split_method, split_payer, split_partner_share_pct",
     )
     .eq("id", id)
     .maybeSingle();
@@ -369,6 +369,45 @@ async function clearFutureProjectedPendingForTemplateIds(templateIds) {
   return data;
 }
 
+/**
+ * Clear the unposted rows that generation will recreate, i.e. those scheduled
+ * for today or later. A row scheduled earlier but moved to an upcoming date (by
+ * the user, or to a bill's due date) is kept: generation starts today and would
+ * never bring it back.
+ */
+async function clearRegenerableProjections(templateIds) {
+  if (!templateIds.length) return 0;
+  const PAGE_SIZE = 1000;
+  const todayStr = format(startOfDay(new Date()), "yyyy-MM-dd");
+  let cleaned = 0;
+  for (;;) {
+    const { data, error } = await db
+      .from("transactions")
+      .select("id")
+      .in("recurring_template_id", templateIds)
+      .in("status", ["projected", "pending"])
+      .is("deleted_at", null)
+      .gte("transaction_date", todayStr)
+      .or(`recurring_occurrence_date.is.null,recurring_occurrence_date.gte.${todayStr}`)
+      .limit(PAGE_SIZE);
+    if (error) throw error;
+    if (!data.length) return cleaned;
+
+    const { data: count, error: delErr } = await db.rpc(
+      "soft_delete_recurring_projections",
+      {
+        p_template_ids: templateIds,
+        p_transaction_ids: data.map((row) => row.id),
+        p_from_date: todayStr,
+      },
+    );
+    if (delErr) throw delErr;
+    cleaned += count;
+    // Deleted rows drop out of the query, so the next page is again the first.
+    if (data.length < PAGE_SIZE || !count) return cleaned;
+  }
+}
+
 async function resetProjectedThroughForTemplateIds(templateIds) {
   if (!templateIds.length) return;
   const { error } = await db
@@ -394,7 +433,7 @@ async function reapplyEmailedBills() {
 
 /**
  * Rebuild future recurring transactions for a template family:
- * 1) clear future projected/pending rows
+ * 1) clear projected/pending rows scheduled for today or later
  * 2) reset projected_through
  * 3) regenerate projection window
  * 4) reapply bills already received by email
@@ -408,7 +447,7 @@ export async function refreshRecurringTemplateFamily(
   { windowDays = PROJECTION_WINDOW_DAYS } = {},
 ) {
   const templateIds = await getTemplateFamilyIds(templateId);
-  const cleaned = await clearFutureProjectedPendingForTemplateIds(templateIds);
+  const cleaned = await clearRegenerableProjections(templateIds);
   await resetProjectedThroughForTemplateIds(templateIds);
   const generated = await generateProjectedTransactions({ windowDays });
   await reapplyEmailedBills();
@@ -461,7 +500,7 @@ export async function pauseRecurringTemplate(id) {
   const templateIds = await getTemplateFamilyIds(id, {
     includeSiblingsForChild: false,
   });
-  await clearFutureProjectedPendingForTemplateIds(templateIds);
+  await clearRegenerableProjections(templateIds);
   await resetProjectedThroughForTemplateIds(templateIds);
   return updated;
 }
@@ -475,9 +514,10 @@ export async function resumeRecurringTemplate(id) {
   const templateIds = await getTemplateFamilyIds(id, {
     includeSiblingsForChild: false,
   });
-  await clearFutureProjectedPendingForTemplateIds(templateIds);
+  await clearRegenerableProjections(templateIds);
   await resetProjectedThroughForTemplateIds(templateIds);
   await generateProjectedTransactions({ windowDays: PROJECTION_WINDOW_DAYS });
+  await reapplyEmailedBills();
   return updated;
 }
 

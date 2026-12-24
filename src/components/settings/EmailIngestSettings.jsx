@@ -96,7 +96,7 @@ export default function EmailIngestSettings() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState({ issuer: ALERT_ISSUERS[0].value, card_last4: '', account_id: '' });
-  // Recurring transaction chosen for each unlinked bill, by issuer and account.
+  // Recurring transaction chosen for each unlinked bill, by issuer, account and biller.
   const [billChoice, setBillChoice] = useState({});
   const [copied, setCopied] = useState(false);
 
@@ -310,7 +310,7 @@ export default function EmailIngestSettings() {
             {unlinkedBills.length > 0 && (
               <ul className="mb-3 space-y-2">
                 {unlinkedBills.map((bill) => {
-                  const key = `${bill.issuer}|${bill.account_last4}`;
+                  const key = `${bill.issuer}|${bill.account_last4}|${bill.biller}`;
                   const choice = billChoice[key] ?? '';
                   return (
                     <li key={key} className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 dark:border-orange-900 dark:bg-orange-950/40">

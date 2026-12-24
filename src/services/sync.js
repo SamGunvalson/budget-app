@@ -503,6 +503,10 @@ const USER_SCOPED_TABLES = new Set([
  * @returns {Object} the cleaned row
  */
 export function buildPushPayload(tableName, row, userId) {
+  // Marked reviewed and nothing else: the rest of the row may be out of date.
+  if (tableName === "transactions" && row._action === "update" && row._reviewOnly) {
+    return { id: row.id, needs_review: false };
+  }
   // Strip offline metadata before sending to the server
   const clean = { ...row };
   delete clean._offline;
@@ -513,6 +517,7 @@ export function buildPushPayload(tableName, row, userId) {
   delete clean.accounts;
   delete clean.to_accounts;
   delete clean._archiveRestore;
+  delete clean._reviewOnly;
   if (tableName === "categories" && row._action === "update" && !row._archiveRestore) {
     delete clean.is_archived;
   }

@@ -428,6 +428,10 @@ function merchantWords(tx) {
  * last group shares only the amount, so it is marked uncertain: it may well be
  * a different purchase.
  *
+ * Repeated purchases at one merchant can compete for the same transactions, so
+ * a same-merchant match moves to another same-merchant transaction in the
+ * window when that lets one more row be matched.
+ *
  * @returns {Map<object, { tx: object, uncertain: boolean }>} CSV row → emailed transaction
  */
 function matchEmailedTransactions(rows, emailed) {
@@ -446,8 +450,42 @@ function matchEmailedTransactions(rows, emailed) {
     else emailedByKey.set(key, [entry]);
   }
 
-  const matches = new Map();
-  const claimed = new Set();
+  const matches = new Map(); // row → { entry, uncertain }
+  const claimedBy = new Map(); // entry → item in `pending`
+  const sharesWord = (item, entry) =>
+    [...item.words].some((word) => entry.words.has(word));
+  const claim = (item, entry, uncertain) => {
+    matches.set(item.row, { entry, uncertain });
+    claimedBy.set(entry, item);
+  };
+
+  // Claim a same-merchant transaction for `item`, moving earlier same-merchant
+  // matches along if needed (an augmenting path).
+  const claimSameMerchant = (item, tried = new Set()) => {
+    const candidates = emailedByKey
+      .get(keyOf(item.row))
+      .filter(
+        (entry) =>
+          !tried.has(entry) &&
+          Math.abs(entry.day - item.day) <= EMAIL_MATCH_DAYS &&
+          sharesWord(item, entry),
+      );
+    const free = candidates.find((entry) => !claimedBy.has(entry));
+    if (free) {
+      claim(item, free, false);
+      return true;
+    }
+    for (const entry of candidates) {
+      if (tried.has(entry)) continue;
+      tried.add(entry);
+      if (claimSameMerchant(claimedBy.get(entry), tried)) {
+        claim(item, entry, false);
+        return true;
+      }
+    }
+    return false;
+  };
+
   const pending = rows
     .filter((row) => emailedByKey.has(keyOf(row)))
     .sort(byDate)
@@ -464,26 +502,27 @@ function matchEmailedTransactions(rows, emailed) {
     { sameMerchant: false, maxDays: EMAIL_MATCH_DAYS },
   ];
   for (const { sameMerchant, maxDays } of passes) {
-    for (const { row, day, words } of pending) {
+    for (const item of pending) {
+      const { row, day } = item;
       if (matches.has(row)) continue;
+      if (sameMerchant && maxDays === EMAIL_MATCH_DAYS) {
+        claimSameMerchant(item);
+        continue;
+      }
       // Both sides are in date order, so taking the earliest candidate leaves
       // later ones free for later rows.
       const match = emailedByKey.get(keyOf(row)).find(
         (entry) =>
-          !claimed.has(entry.tx) &&
+          !claimedBy.has(entry) &&
           Math.abs(entry.day - day) <= maxDays &&
-          (!sameMerchant || [...words].some((word) => entry.words.has(word))),
+          (!sameMerchant || sharesWord(item, entry)),
       );
-      if (match) {
-        matches.set(row, {
-          tx: match.tx,
-          uncertain: !sameMerchant && match.day !== day,
-        });
-        claimed.add(match.tx);
-      }
+      if (match) claim(item, match, !sameMerchant && match.day !== day);
     }
   }
-  return matches;
+  return new Map(
+    [...matches].map(([row, { entry, uncertain }]) => [row, { tx: entry.tx, uncertain }]),
+  );
 }
 
 /** Ids of the transactions that card alerts in this date range point to. */

@@ -584,6 +584,7 @@ export async function markSynced(tableName, id, pushedOfflineAt) {
       _action: null,
       _offlineAt: null,
       ...(tableName === "categories" ? { _archiveRestore: false } : {}),
+      ...(row?._reviewOnly ? { _reviewOnly: false } : {}),
     });
     return true;
   });
@@ -652,8 +653,17 @@ export async function adoptServerRow(tableName, localRow, serverRow) {
 // A row that is already pending keeps its queued action when the new change
 // is an update, so an unsynced create is still pushed as a create.
 //
+// `reviewOnly` marks rows whose only queued change is clearing `needs_review`,
+// so sync sends just that field. The mark holds only while nothing else is
+// queued for the row: any other write drops it and the whole row is pushed.
+//
 // Returns the rows as stored (including their `_action`).
-export async function putOfflineMany(tableName, records, action = "create") {
+export async function putOfflineMany(
+  tableName,
+  records,
+  action = "create",
+  { reviewOnly = false } = {},
+) {
   if (!records.length) return [];
   const table = db.table(tableName);
   let stored = [];
@@ -666,8 +676,12 @@ export async function putOfflineMany(tableName, records, action = "create") {
       const prior = priors[i];
       const wasPending = prior?._offline === 1;
       if (!wasPending) added++;
+      const { _reviewOnly, ...fields } = record;
       return {
-        ...record,
+        ...fields,
+        ...(reviewOnly && (!wasPending || prior._reviewOnly)
+          ? { _reviewOnly: true }
+          : {}),
         _offline: 1,
         _action:
           action === "update" && wasPending && prior._action
@@ -691,8 +705,9 @@ export async function putOffline(tableName, record, action = "create") {
   // mutation if the row wasn't already in the queue.
   const prior = await db.table(tableName).get(record.id);
   const wasPending = prior?._offline === 1;
+  const { _reviewOnly, ...fields } = record;
   await db.table(tableName).put({
-    ...record,
+    ...fields,
     _offline: 1,
     _action: action,
     _offlineAt: new Date().toISOString(),

@@ -364,6 +364,33 @@ test("checkDuplicates lets each emailed purchase cover one CSV row", async () =>
   );
 });
 
+test("checkDuplicates moves a same-merchant match when that covers one more row", async () => {
+  // Row 0 takes e2 (same date) first, but only e2 is within reach of row 1.
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e1", "2026-12-10"), emailed("e2", "2026-12-13")],
+      [csvRow(0, "2026-12-13"), csvRow(1, "2026-12-16")],
+    ),
+    [[0, "e1", true], [1, "e2", true]],
+  );
+  // The move can pass along a chain.
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e1", "2026-12-10"), emailed("e2", "2026-12-13"), emailed("e3", "2026-12-16")],
+      [csvRow(0, "2026-12-13"), csvRow(1, "2026-12-16"), csvRow(2, "2026-12-19")],
+    ),
+    [[0, "e1", true], [1, "e2", true], [2, "e3", true]],
+  );
+  // A same-date match stays put when moving it would not help.
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e1", "2026-12-10"), emailed("e2", "2026-12-13")],
+      [csvRow(0, "2026-12-13"), csvRow(1, "2026-12-17")],
+    ),
+    [[0, "e2", true]],
+  );
+});
+
 test("checkDuplicates prefers the emailed purchase from the same merchant", async () => {
   assert.deepEqual(
     await emailDupes(

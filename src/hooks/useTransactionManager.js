@@ -270,7 +270,7 @@ export default function useTransactionManager({
   };
 
   // ---------- Confirm / Skip ----------
-  // Resolves to true when the transaction was confirmed, false when it failed
+  // Resolves to the confirmed transaction, or null when confirming failed
   // (the error is reported through onError), so callers can skip follow-up work.
   const handleConfirm = async (id) => {
     try {
@@ -279,10 +279,10 @@ export default function useTransactionManager({
         prev.map((t) => (t.id === updated.id ? updated : t)),
       );
       onDataChanged?.();
-      return true;
+      return updated;
     } catch (err) {
       reportError(err?.message || "Failed to confirm transaction.");
-      return false;
+      return null;
     }
   };
 

@@ -192,6 +192,35 @@ DO $$ BEGIN
  ASSERT (SELECT amount=8219 AND status='posted' FROM transactions WHERE id='60000000-0000-0000-0000-000000000004');
 END $$;
 
+-- one InvoiceCloud sender, two billers whose accounts end alike: kept apart
+INSERT INTO recurring_templates(id,user_id,account_id,category_id,description,amount,frequency,start_date)
+SELECT ('50000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002','City '||n,100,'monthly',current_date
+FROM generate_series(5,6) n;
+INSERT INTO transactions(id,user_id,account_id,category_id,amount,description,transaction_date,status,recurring_template_id,recurring_occurrence_date)
+SELECT ('60000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002',
+  100,'City',current_date+5,'pending',('50000000-0000-0000-0000-00000000000'||n)::uuid,current_date+5
+FROM generate_series(5,6) n;
+SET LOCAL ROLE authenticated;
+INSERT INTO bill_template_mappings(user_id,issuer,account_last4,biller,recurring_template_id) VALUES('10000000-0000-0000-0000-000000000001','invoicecloud','2345','City A','50000000-0000-0000-0000-000000000005');
+RESET ROLE;
+SET LOCAL ROLE email_ingest;
+INSERT INTO r SELECT 'ca',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','ca','invoicecloud','2345',4100,current_date+6,'CITY A');
+INSERT INTO r SELECT 'cb',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','cb','invoicecloud','2345',4200,current_date+6,'City B');
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN
+ ASSERT (SELECT v->>'status' FROM r WHERE k='ca')='imported';
+ ASSERT (SELECT v->>'status' FROM r WHERE k='cb')='unmapped_bill';
+END $$;
+INSERT INTO bill_template_mappings(user_id,issuer,account_last4,biller,recurring_template_id) VALUES('10000000-0000-0000-0000-000000000001','invoicecloud','2345','City B','50000000-0000-0000-0000-000000000006');
+SELECT pg_temp.fails($q$UPDATE bill_template_mappings SET biller='city a' WHERE biller='City B'$q$,'23505');
+SELECT retry_email_alerts() \g /dev/null
+DO $$ BEGIN
+ ASSERT (SELECT amount=4100 FROM transactions WHERE id='60000000-0000-0000-0000-000000000005');
+ ASSERT (SELECT amount=4200 FROM transactions WHERE id='60000000-0000-0000-0000-000000000006');
+END $$;
+RESET ROLE;
+
 -- closed account and cross-user isolation
 UPDATE accounts SET closed_at=current_date WHERE id='10000000-0000-0000-0000-000000000001';
 SET LOCAL ROLE email_ingest;

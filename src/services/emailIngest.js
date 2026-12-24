@@ -149,6 +149,7 @@ export async function getBillLinks() {
 
 /**
  * Biller accounts that sent a bill but are not linked, each with its latest bill.
+ * InvoiceCloud serves many billers, so an account is told apart by biller too.
  * @returns {Promise<Array<{ issuer: string, account_last4: string, biller: string, amount: number|null, due_date: string }>>}
  */
 export async function getUnlinkedBills() {
@@ -160,7 +161,7 @@ export async function getUnlinkedBills() {
   if (error) throw error;
   const latest = new Map();
   for (const row of data || []) {
-    const key = `${row.issuer}|${row.card_last4}`;
+    const key = `${row.issuer}|${row.card_last4}|${row.merchant}`;
     if (!latest.has(key)) {
       latest.set(key, {
         issuer: row.issuer,
@@ -198,13 +199,14 @@ export async function deleteBillLink(id) {
 }
 
 /** Forget the waiting bills of an account the user does not want to link. */
-export async function dismissUnlinkedBill({ issuer, account_last4 }) {
+export async function dismissUnlinkedBill({ issuer, account_last4, biller }) {
   const { error } = await db
     .from("email_ingest_log")
     .delete()
     .eq("status", "unmapped_bill")
     .eq("issuer", issuer)
-    .eq("card_last4", account_last4);
+    .eq("card_last4", account_last4)
+    .eq("merchant", biller);
   if (error) throw error;
 }
 

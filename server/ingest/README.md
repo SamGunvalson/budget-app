@@ -135,7 +135,8 @@ From then on, each bill updates the occurrence scheduled nearest its due date
 - Several InvoiceCloud invoices can share a sender, such as a city's permit fees.
   Only the account you linked updates; use **Dismiss** for the others.
 - Editing the recurring transaction regenerates its rows, then puts the
-  received bill amounts back.
+  received bill amounts back. A row whose scheduled day has passed but whose
+  due date has not is kept as it is.
 
 ### Bank CSV
 

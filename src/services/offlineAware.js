@@ -157,8 +157,8 @@ async function enqueue(table, id, action) {
  * nothing. A row that is already pending keeps its queued action when the
  * new change is an update, so an unsynced create is still pushed as a create.
  */
-async function queueRows(table, rows, action) {
-  const stored = await putOfflineMany(table, rows, action);
+async function queueRows(table, rows, action, options) {
+  const stored = await putOfflineMany(table, rows, action, options);
   for (const row of stored) await enqueue(table, row.id, row._action);
 }
 
@@ -533,7 +533,7 @@ async function queueNewTransactions(rows) {
 }
 
 /** Queue an update to existing local transaction rows; returns the new rows. */
-async function queueTransactionUpdates(changes) {
+async function queueTransactionUpdates(changes, options) {
   const now = new Date().toISOString();
   const queued = [];
   for (const { row, fields } of changes) {
@@ -541,7 +541,7 @@ async function queueTransactionUpdates(changes) {
       await withLocalJoins({ ...row, ...applyReviewRule(row, fields), updated_at: now }),
     );
   }
-  await queueRows("transactions", queued, "update");
+  await queueRows("transactions", queued, "update", options);
   return queued;
 }
 
@@ -1314,7 +1314,8 @@ export async function markTransactionsReviewedOffline(ids) {
     if (!row || row.deleted_at || !row.needs_review) continue;
     changes.push({ row, fields: { needs_review: false } });
   }
-  return queueTransactionUpdates(changes);
+  // Push only the flag, so corrections made on another device are kept.
+  return queueTransactionUpdates(changes, { reviewOnly: true });
 }
 
 /**

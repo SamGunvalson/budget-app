@@ -46,6 +46,7 @@ import {
   PROJECTION_WINDOW_DAYS,
 } from '../services/recurring';
 import { buildTemplateLookup, groupTransactions } from '../utils/transactionGrouping';
+import { splitSourceTransaction } from '../utils/splitConfirm';
 import { toCents, getTodayString, formatMonthYearLabel } from '../utils/helpers';
 import { getFavoriteAccountIds } from '../services/accounts';
 import useMonthYear from '../hooks/useMonthYear';
@@ -726,18 +727,20 @@ export default function TransactionsPage() {
 
   // ---------- Confirm with auto-split ----------
   const handleConfirmWithSplit = useCallback(async (txId) => {
-    const tx = transactions.find((t) => t.id === txId);
     const confirmed = await mgr.handleConfirm(txId);
     // A failed confirm leaves the row unposted; do not record a split for it.
     if (!confirmed) return;
     hapticTap();
-    if (tx?.recurring_template_id && partnership && currentUser) {
+    if (confirmed.recurring_template_id && partnership && currentUser) {
       try {
-        const tpl = await getRecurringTemplateById(tx.recurring_template_id);
-        if (tpl && tpl.is_split && !tpl.is_transfer) {
+        const tpl = await getRecurringTemplateById(confirmed.recurring_template_id);
+        const tx = tpl && splitSourceTransaction(confirmed, tpl, transactions);
+        if (tx && tpl.is_split && !tpl.is_transfer) {
+          // The template may only hold a placeholder; split what was confirmed.
+          const totalAmount = Math.abs(tx.amount ?? tpl.amount);
           const pid = getPartnerId(partnership, currentUser.id);
           const { payerShare, partnerShare, paidByUserId } = computeShares(
-            Math.abs(tpl.amount),
+            totalAmount,
             tpl.split_method,
             tpl.split_payer,
             tpl.split_partner_share_pct,
@@ -747,15 +750,15 @@ export default function TransactionsPage() {
           await createSplitExpense({
             partnershipId: partnership.id,
             description: tx.description || tpl.description,
-            totalAmount: Math.abs(tpl.amount),
+            totalAmount,
             payerShare,
             partnerShare,
             paidByUserId,
-            transactionId: txId,
+            transactionId: tx.id,
             expenseDate: tx.transaction_date,
           });
           invalidateSplitExpenses();
-          setSplitTransactionIds((prev) => new Set([...prev, txId]));
+          setSplitTransactionIds((prev) => new Set([...prev, tx.id]));
         }
       } catch (err) {
         console.warn('handleConfirmWithSplit: failed to create split expense:', err?.message);

@@ -46,8 +46,9 @@ CREATE TABLE IF NOT EXISTS alert_card_mappings (
 CREATE INDEX IF NOT EXISTS idx_alert_card_mappings_account
   ON alert_card_mappings(account_id);
 
--- Which recurring transaction a biller account pays. The biller is `issuer`; the
--- last 4 are of the account digits as the email shows them (some are masked).
+-- Which recurring transaction a biller account pays. The last 4 are of the account
+-- digits as the email shows them (some are masked). `issuer` is the email's sender;
+-- one sender can serve many billers (InvoiceCloud), so `biller` is part of the key.
 CREATE TABLE IF NOT EXISTS bill_template_mappings (
   id                    UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id               UUID        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -56,9 +57,13 @@ CREATE TABLE IF NOT EXISTS bill_template_mappings (
   biller                TEXT        NOT NULL CHECK (char_length(biller) BETWEEN 1 AND 200),
   recurring_template_id UUID        NOT NULL UNIQUE REFERENCES recurring_templates(id) ON DELETE CASCADE,
   created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (user_id, issuer, account_last4)
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- For databases that ran an earlier version of this script, which left out the biller.
+ALTER TABLE bill_template_mappings
+  DROP CONSTRAINT IF EXISTS bill_template_mappings_user_id_issuer_account_last4_key;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bill_template_mappings_account
+  ON bill_template_mappings(user_id, issuer, account_last4, lower(biller));
 
 -- One row per processed email. Holds only the parsed alert fields, never the
 -- email body. Rows waiting on a mapping keep enough data to import later.
@@ -435,7 +440,10 @@ DECLARE
   v_group uuid;
   v_split boolean;
 BEGIN
-  SELECT array_agg(t.id) INTO v_ids
+  -- The rows are locked so that the user cannot delete or edit the match before
+  -- the alert is linked to it.
+  SELECT array_agg(m.id) INTO v_ids
+  FROM (SELECT t.id
   FROM transactions t
   JOIN recurring_templates r ON r.id = t.recurring_template_id AND r.user_id = t.user_id
   JOIN categories c ON c.id = t.category_id
@@ -453,7 +461,8 @@ BEGIN
     -- does not claim its row: the card charge that pays it still links to it.
     AND NOT EXISTS (
       SELECT 1 FROM email_ingest_log l
-      WHERE l.user_id = p_user_id AND l.transaction_id = t.id AND l.kind = 'purchase');
+      WHERE l.user_id = p_user_id AND l.transaction_id = t.id AND l.kind = 'purchase')
+  FOR UPDATE OF t) m;
   IF cardinality(v_ids) IS DISTINCT FROM 1 THEN
     RETURN NULL;
   END IF;
@@ -550,8 +559,9 @@ $$;
 -- bill's amount and due date and is confirmed as usual. When nothing is due
 -- (p_amount = 0) the occurrence is removed as if the user had deleted it.
 -- Callers hold the per-user advisory lock and record the outcome.
+DROP FUNCTION IF EXISTS ingest.import_bill(uuid, text, text, bigint, date);
 CREATE OR REPLACE FUNCTION ingest.import_bill(
-  p_user_id uuid, p_issuer text, p_account_last4 text, p_amount bigint, p_due_date date,
+  p_user_id uuid, p_issuer text, p_account_last4 text, p_biller text, p_amount bigint, p_due_date date,
   OUT out_status text, OUT out_reason text, OUT out_transaction_id uuid
 )
 LANGUAGE plpgsql
@@ -569,14 +579,17 @@ BEGIN
 
   SELECT recurring_template_id INTO v_template
   FROM bill_template_mappings
-  WHERE user_id = p_user_id AND issuer = p_issuer AND account_last4 = p_account_last4;
+  WHERE user_id = p_user_id AND issuer = p_issuer AND account_last4 = p_account_last4
+    AND lower(biller) = lower(p_biller);
   IF NOT FOUND THEN
     out_status := 'unmapped_bill';
     RETURN;
   END IF;
 
   -- Posted and user-deleted occurrences are considered too, so that a bill for
-  -- one of them is not applied to the next month's row instead.
+  -- one of them is not applied to the next month's row instead. The lock waits for
+  -- a confirmation in progress and then reads the row as confirmed, so the status
+  -- checks below hold until this transaction ends.
   SELECT t.* INTO v_row
   FROM transactions t
   JOIN recurring_templates r ON r.id = t.recurring_template_id AND r.user_id = t.user_id
@@ -589,7 +602,8 @@ BEGIN
     AND abs(coalesce(t.recurring_occurrence_date, t.transaction_date) - p_due_date) <= 15
   ORDER BY abs(coalesce(t.recurring_occurrence_date, t.transaction_date) - p_due_date),
            (t.deleted_at IS NULL) DESC, t.created_at DESC
-  LIMIT 1;
+  LIMIT 1
+  FOR UPDATE OF t;
   IF NOT FOUND THEN
     out_status := 'no_recurring_match';
     out_reason := 'No upcoming recurring transaction within 15 days of the due date.';
@@ -758,7 +772,7 @@ BEGIN
   END IF;
 
   SELECT * INTO v_result FROM ingest.import_bill(
-    p_user_id, p_issuer, p_account_last4, p_amount, p_due_date);
+    p_user_id, p_issuer, p_account_last4, v_biller, p_amount, p_due_date);
 
   INSERT INTO email_ingest_log (
     user_id, message_id, kind, status, reason, issuer, card_last4,
@@ -868,7 +882,7 @@ BEGIN
   LOOP
     IF v_row.kind = 'bill' THEN
       SELECT * INTO v_result FROM ingest.import_bill(
-        v_row.user_id, v_row.issuer, v_row.card_last4, coalesce(v_row.amount, 0), v_row.transaction_date);
+        v_row.user_id, v_row.issuer, v_row.card_last4, v_row.merchant, coalesce(v_row.amount, 0), v_row.transaction_date);
     ELSE
       SELECT * INTO v_result FROM ingest.import_alert(
         v_row.user_id, v_row.message_id, v_row.issuer, v_row.card_last4, v_row.amount,
