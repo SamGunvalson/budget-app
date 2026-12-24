@@ -81,9 +81,10 @@ async function check({ database = true } = {}) {
     const pool = new pg.Pool(poolOptions(config.databaseUrl, 1));
     try {
       const { rows } = await pool.query(
-        "SELECT has_function_privilege('ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[])', 'EXECUTE') AS ok",
+        `SELECT has_function_privilege('ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[])', 'EXECUTE')
+           AND has_function_privilege('ingest.ingest_bill(uuid, text, text, text, bigint, date, text)', 'EXECUTE') AS ok`,
       );
-      if (!rows[0]?.ok) throw new Error("connected, but this role cannot run ingest.ingest_card_alert");
+      if (!rows[0]?.ok) throw new Error("connected, but this role cannot run the ingest functions");
       const problem = userStatusProblem(await createDb(pool, config.userId).userStatus());
       if (problem) throw new Error(problem);
       console.log("Database: OK, email import is on for this user.");
@@ -127,7 +128,7 @@ function parse(file) {
     process.exit(1);
   }
   const result = parseAlert(parseEmail(readFileSync(file, "utf8")));
-  if (result.status === "parsed") result.alert.categoryHints = categoryHints(result.alert.merchant);
+  if (result.alert?.kind === "purchase") result.alert.categoryHints = categoryHints(result.alert.merchant);
   console.log(JSON.stringify(result, null, 2));
 }
 

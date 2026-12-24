@@ -1,0 +1,18 @@
+Delivered-To: user@example.com
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@tmr3.com header.s=s1 header.b=AAAAAAAA;
+       spf=pass (google.com: domain of bounce-0@tmr3.com designates 192.0.2.30 as permitted sender) smtp.mailfrom=bounce-0@tmr3.com;
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=tmr3.com
+Message-ID: <synthetic-bill-tmr3.com@example.invalid>
+From: "noreply@centerpointenergy.com" <centerpoint.energy@tmr3.com>
+To: user@example.com
+Date: Fri, 2 Jan 2026 12:00:00 +0000
+Subject: Your CenterPoint Energy bill is ready to view and print online - CenterPoint Energy
+MIME-Version: 1.0
+Content-Type: text/html; charset=ISO-8859-1
+
+<html><body><table><tr><td colspan="2">Your CenterPoint Energy bill is ready to view and print online.</td></tr>
+<tr><td>Account number:</td><td>1111118765-4</td></tr>
+<tr><td>Amount due:</td><td>$1,023.45</td></tr>
+<tr><td>Due date:</td><td>02/03/2026</td></tr></table>
+<p>Dear EXAMPLE CUSTOMER,</p></body></html>

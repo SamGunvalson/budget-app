@@ -196,3 +196,42 @@ test("merchant names normalize for display and matching", () => {
   assert.deepEqual(normalizeMerchant("Uber Eats"), { name: "Uber Eats", key: "uber eats" });
   assert.equal(normalizeMerchant("AMAZON.COM*AB12CD").key, "amazon com ab cd");
 });
+
+// ── Bills ─────────────────────────────────────────────────────────────────
+
+const XCEL = fixture("xcelenergy-bill.eml");
+const CPE = fixture("centerpoint-bill.eml");
+const IC = fixture("invoicecloud-bill.eml");
+const billOf = (eml) => parseAlert(parseEmail(eml));
+
+test("utility bills parse", () => {
+  assert.deepEqual(billOf(XCEL), { status: "parsed", alert: {
+    issuer: "xcelenergy", kind: "bill", accountLast4: "4321", amountCents: 4567, dueDate: "2026-01-28", biller: "Xcel Energy" } });
+  assert.deepEqual(billOf(CPE), { status: "parsed", alert: {
+    issuer: "centerpoint", kind: "bill", accountLast4: "7654", amountCents: 102345, dueDate: "2026-02-03", biller: "CenterPoint Energy" } });
+  assert.deepEqual(billOf(IC), { status: "parsed", alert: {
+    issuer: "invoicecloud", kind: "bill", accountLast4: "5678", amountCents: 6789, dueDate: "2026-01-21", biller: "City of Example, MN" } });
+});
+
+test("a credit balance means nothing is due; an unreadable amount is not a bill", () => {
+  for (const credit of ["&ndash;$45.67", "\u2013$45.67", "-$45.67", "($45.67)", "$45.67CR", "$0.00"]) {
+    assert.equal(billOf(XCEL.replaceAll("$45.67", credit)).alert?.amountCents, 0, credit);
+  }
+  for (const bad of ["pending", "$45.6", "-", ""]) {
+    assert.equal(billOf(XCEL.replaceAll("$45.67", bad)).reason, "unrecognized_alert", bad);
+  }
+});
+
+test("InvoiceCloud reminders and payment confirmations are not bills", () => {
+  assert.equal(billOf(IC.replace("You have a new invoice from City of Example, MN!", "Thank you for your payment.")).reason, "unrecognized_alert");
+});
+
+test("spoofed bills are rejected, also through a quoted envelope address", () => {
+  assert.equal(billOf(IC.replace("dkim=pass", "dkim=fail")).status, "rejected");
+  // An attacker's quoted envelope address must not be able to add clauses.
+  const injected = IC.replace("dkim=pass header.i=@invoicecloud.net", "dkim=pass header.i=@attacker.example")
+    .replace(/smtp\.mailfrom="[^"]*"/, 'smtp.mailfrom="x; dkim=pass header.i=@invoicecloud.net "@attacker.example');
+  assert.equal(billOf(injected).status, "rejected");
+  const escaped = IC.replace(/smtp\.mailfrom="[^"]*"/, 'smtp.mailfrom="smtp.mailfrom=\\"a\\"; dkim=pass"@attacker.example');
+  assert.equal(billOf(escaped).status, "rejected");
+});

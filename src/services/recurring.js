@@ -379,10 +379,25 @@ async function resetProjectedThroughForTemplateIds(templateIds) {
 }
 
 /**
+ * Regenerated rows start at the template's amount; put back the amounts of
+ * bills already received by email. Best effort: the server may not have email
+ * import, and the template edit itself has already been saved.
+ */
+async function reapplyEmailedBills() {
+  try {
+    const { error } = await db.rpc("retry_email_alerts");
+    if (error) throw error;
+  } catch (err) {
+    console.warn("Emailed bills were not reapplied:", err?.message);
+  }
+}
+
+/**
  * Rebuild future recurring transactions for a template family:
  * 1) clear future projected/pending rows
  * 2) reset projected_through
  * 3) regenerate projection window
+ * 4) reapply bills already received by email
  *
  * @param {string} templateId
  * @param {{ windowDays?: number }} [options]
@@ -396,6 +411,7 @@ export async function refreshRecurringTemplateFamily(
   const cleaned = await clearFutureProjectedPendingForTemplateIds(templateIds);
   await resetProjectedThroughForTemplateIds(templateIds);
   const generated = await generateProjectedTransactions({ windowDays });
+  await reapplyEmailedBills();
   return { cleaned, generated: generated.generated };
 }
 
@@ -1356,6 +1372,9 @@ export async function cleanupOrphanedProjections({
   const orphanIds = (futureTxs || [])
     .filter((tx) => {
       const occDate = tx.recurring_occurrence_date ?? tx.transaction_date;
+      // A past occurrence moved to a later date (by the user, or by a bill's due
+      // date) is outside the computed window, not orphaned.
+      if (occDate < todayStr) return false;
       return !validKeys.has(`${tx.recurring_template_id}|${occDate}`);
     })
     .map((tx) => tx.id);

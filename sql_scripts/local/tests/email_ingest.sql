@@ -1,4 +1,4 @@
--- Email ingest checks: role privileges, opt-in, RLS, import, dedupe, retry,
+-- Email ingest checks: role privileges, opt-in, RLS, import, dedupe, retry, bills,
 -- category choice, the review guard, and closed accounts.
 -- Run with psql -X -v ON_ERROR_STOP=1 as the owner of an initialized local DB.
 -- Fixtures and mutations are rolled back; never run against a live database.
@@ -26,7 +26,7 @@ INSERT INTO categories(id,user_id,name,type) VALUES
 
 -- privileges
 DO $$ DECLARE t text; BEGIN
- FOREACH t IN ARRAY ARRAY['transactions','accounts','categories','email_ingest_settings','alert_card_mappings','email_ingest_log'] LOOP
+ FOREACH t IN ARRAY ARRAY['transactions','accounts','categories','email_ingest_settings','alert_card_mappings','bill_template_mappings','email_ingest_log'] LOOP
   ASSERT NOT has_table_privilege('email_ingest','public.'||t,'SELECT,INSERT,UPDATE,DELETE'), t; 
  END LOOP;
  ASSERT NOT has_table_privilege('authenticated','email_ingest_log','INSERT,UPDATE');
@@ -35,7 +35,7 @@ DO $$ DECLARE t text; BEGIN
  ASSERT NOT has_function_privilege('email_ingest','ingest.import_alert(uuid,text,text,text,bigint,date,text,text[])','EXECUTE');
  ASSERT NOT has_function_privilege('email_ingest','ingest.fallback_category(uuid)','EXECUTE');
  ASSERT NOT has_function_privilege('anon','retry_email_alerts()','EXECUTE');
- ASSERT (SELECT bool_and(relrowsecurity) FROM pg_class WHERE relname IN ('email_ingest_settings','alert_card_mappings','email_ingest_log'));
+ ASSERT (SELECT bool_and(relrowsecurity) FROM pg_class WHERE relname IN ('email_ingest_settings','alert_card_mappings','bill_template_mappings','email_ingest_log'));
 END $$;
 
 -- opt-in required
@@ -137,6 +137,61 @@ DO $$ BEGIN
  ASSERT (SELECT v->>'transaction_id' FROM r WHERE k='r1')=(SELECT id::text FROM transactions WHERE amount=1111 AND recurring_template_id IS NOT NULL);
 END $$;
 
+-- bills: unmapped, link, nearest occurrence, credit, posted, reapply, card payment
+INSERT INTO recurring_templates(id,user_id,account_id,category_id,description,amount,frequency,start_date)
+SELECT ('50000000-0000-0000-0000-00000000000'||n)::uuid, u, u, c,'Util '||n,5000,'monthly',current_date
+FROM (VALUES (1,'10000000-0000-0000-0000-000000000001'::uuid,'30000000-0000-0000-0000-000000000002'::uuid),
+             (2,'10000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000004')) v(n,u,c);
+INSERT INTO transactions(id,user_id,account_id,category_id,amount,description,transaction_date,status,recurring_template_id,recurring_occurrence_date)
+SELECT ('60000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002',
+  5000,'Util',current_date+d,s,'50000000-0000-0000-0000-000000000001',current_date+d
+FROM (VALUES (1,5,'pending'),(2,35,'projected'),(3,65,'projected')) v(n,d,s);
+SET LOCAL ROLE email_ingest;
+SELECT pg_temp.fails($q$SELECT ingest.ingest_bill('10000000-0000-0000-0000-000000000001','b0','xcelenergy','9022',-5,current_date,'Xcel')$q$,'22023');
+SELECT pg_temp.fails($q$SELECT ingest.ingest_bill('10000000-0000-0000-0000-000000000002','b0','xcelenergy','9022',5,current_date,'Xcel')$q$,'42501');
+INSERT INTO r SELECT 'b1',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','b1','xcelenergy','9022',8219,current_date+9,'Xcel');
+INSERT INTO r SELECT 'bold',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','bold','xcelenergy','9022',1,current_date-1,'Xcel');
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.fails($q$INSERT INTO bill_template_mappings(user_id,issuer,account_last4,biller,recurring_template_id) VALUES('10000000-0000-0000-0000-000000000001','xcelenergy','9022','Xcel','50000000-0000-0000-0000-000000000002')$q$,'42501');
+INSERT INTO bill_template_mappings(user_id,issuer,account_last4,biller,recurring_template_id) VALUES('10000000-0000-0000-0000-000000000001','xcelenergy','9022','Xcel','50000000-0000-0000-0000-000000000001');
+DO $$ BEGIN
+ ASSERT (SELECT v->>'status' FROM r WHERE k='b1')='unmapped_bill';
+ ASSERT (SELECT v->>'status' FROM r WHERE k='bold')='skipped';
+ ASSERT retry_email_alerts()=1; ASSERT retry_email_alerts()=0;
+ ASSERT (SELECT amount=8219 AND transaction_date=current_date+9 AND recurring_occurrence_date=current_date+5 AND status='pending' AND NOT needs_review
+   FROM transactions WHERE id='60000000-0000-0000-0000-000000000001');
+ ASSERT (SELECT bool_and(amount=5000) AND count(*)=2 FROM transactions WHERE recurring_template_id='50000000-0000-0000-0000-000000000001' AND id<>'60000000-0000-0000-0000-000000000001');
+END $$;
+-- a template edit clears the row; the regenerated one gets the bill back
+SELECT soft_delete_recurring_projections(ARRAY['50000000-0000-0000-0000-000000000001']::uuid[],ARRAY['60000000-0000-0000-0000-000000000001']::uuid[],current_date) \g /dev/null
+INSERT INTO transactions(id,user_id,account_id,category_id,amount,description,transaction_date,status,recurring_template_id,recurring_occurrence_date)
+VALUES('60000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002',5000,'Util',current_date+5,'pending','50000000-0000-0000-0000-000000000001',current_date+5);
+DO $$ BEGIN
+ ASSERT retry_email_alerts()=1;
+ ASSERT (SELECT amount=8219 FROM transactions WHERE id='60000000-0000-0000-0000-000000000004');
+END $$;
+RESET ROLE;
+SET LOCAL ROLE email_ingest;
+-- credit removes that month only, and a later bill for it does not touch another month
+INSERT INTO r SELECT 'b2',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','b2','xcelenergy','9022',0,current_date+35,'Xcel');
+INSERT INTO r SELECT 'b3',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','b3','xcelenergy','9022',700,current_date+35,'Xcel');
+INSERT INTO r SELECT 'b4',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','b4','xcelenergy','9022',700,current_date+100,'Xcel');
+-- the card charge paying the bill links to the bill's row
+INSERT INTO r SELECT 'b5',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','b5','wellsfargo','1234',8219,current_date+7,'XCEL');
+INSERT INTO r SELECT 'b6',ingest.ingest_bill('10000000-0000-0000-0000-000000000001','b6','xcelenergy','9022',900,current_date+9,'Xcel');
+RESET ROLE;
+DO $$ BEGIN
+ ASSERT (SELECT deleted_at IS NOT NULL AND occurrence_skipped FROM transactions WHERE id='60000000-0000-0000-0000-000000000002');
+ ASSERT (SELECT amount IS NULL AND kind='bill' FROM email_ingest_log WHERE message_id='b2');
+ ASSERT (SELECT v->>'status' FROM r WHERE k='b3')='skipped';
+ ASSERT (SELECT v->>'status' FROM r WHERE k='b4')='no_recurring_match';
+ ASSERT (SELECT amount=5000 AND deleted_at IS NULL FROM transactions WHERE id='60000000-0000-0000-0000-000000000003');
+ ASSERT (SELECT v->>'transaction_id' FROM r WHERE k='b5')='60000000-0000-0000-0000-000000000004';
+ ASSERT (SELECT v->>'status' FROM r WHERE k='b6')='skipped';
+ ASSERT (SELECT amount=8219 AND status='posted' FROM transactions WHERE id='60000000-0000-0000-0000-000000000004');
+END $$;
+
 -- closed account and cross-user isolation
 UPDATE accounts SET closed_at=current_date WHERE id='10000000-0000-0000-0000-000000000001';
 SET LOCAL ROLE email_ingest;
@@ -146,6 +201,7 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims','{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}',true) \g /dev/null
 DO $$ BEGIN
  ASSERT (SELECT v->>'status' FROM r WHERE k='m7')='account_unavailable';
+ ASSERT (SELECT count(*) FROM bill_template_mappings)=0;
  ASSERT (SELECT count(*) FROM email_ingest_log)+(SELECT count(*) FROM alert_card_mappings)+(SELECT count(*) FROM email_ingest_settings)=0;
  ASSERT retry_email_alerts()=0;
 END $$;

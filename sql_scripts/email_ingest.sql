@@ -1,10 +1,11 @@
 -- =============================================================================
--- Email alert ingest: card-alert emails → transactions awaiting review.
+-- Email alert ingest: card-alert emails → transactions awaiting review, and
+-- utility bill emails → the amount and date of a recurring transaction.
 --
 -- The ingest service (server/ingest) parses bank alert emails and calls the
 -- functions in the `ingest` schema as the `email_ingest` role. That role has
--- no table privileges: it can only call three SECURITY DEFINER entry points.
--- The two that write act solely for users who opted in via email_ingest_settings. The
+-- no table privileges: it can only call four SECURITY DEFINER entry points.
+-- The three that write act solely for users who opted in via email_ingest_settings. The
 -- `ingest` schema is not exposed by PostgREST and API roles have no USAGE on it.
 --
 -- Requires: core base (transactions.needs_review / source_ref), updated-at
@@ -45,6 +46,20 @@ CREATE TABLE IF NOT EXISTS alert_card_mappings (
 CREATE INDEX IF NOT EXISTS idx_alert_card_mappings_account
   ON alert_card_mappings(account_id);
 
+-- Which recurring transaction a biller account pays. The biller is `issuer`; the
+-- last 4 are of the account digits as the email shows them (some are masked).
+CREATE TABLE IF NOT EXISTS bill_template_mappings (
+  id                    UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id               UUID        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  issuer                TEXT        NOT NULL CHECK (issuer ~ '^[a-z0-9_]{1,32}$'),
+  account_last4         TEXT        NOT NULL CHECK (account_last4 ~ '^[0-9]{4}$'),
+  biller                TEXT        NOT NULL CHECK (char_length(biller) BETWEEN 1 AND 200),
+  recurring_template_id UUID        NOT NULL UNIQUE REFERENCES recurring_templates(id) ON DELETE CASCADE,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, issuer, account_last4)
+);
+
 -- One row per processed email. Holds only the parsed alert fields, never the
 -- email body. Rows waiting on a mapping keep enough data to import later.
 CREATE TABLE IF NOT EXISTS email_ingest_log (
@@ -53,7 +68,11 @@ CREATE TABLE IF NOT EXISTS email_ingest_log (
   message_id       TEXT        NOT NULL CHECK (message_id ~ '^[A-Za-z0-9_-]{1,128}$'),
   status           TEXT        NOT NULL CHECK (status IN (
                      'imported', 'unmapped_card', 'account_unavailable',
+                     'unmapped_bill', 'no_recurring_match',
                      'rejected', 'skipped', 'failed')),
+  -- For a bill, card_last4 holds the account's last 4, transaction_date the due
+  -- date, merchant the biller, and amount is NULL when no payment is due.
+  kind             TEXT        NOT NULL DEFAULT 'purchase' CHECK (kind IN ('purchase', 'bill')),
   reason           TEXT        CHECK (char_length(reason) <= 200),
   issuer           TEXT        CHECK (issuer ~ '^[a-z0-9_]{1,32}$'),
   card_last4       TEXT        CHECK (card_last4 ~ '^[0-9]{4}$'),
@@ -70,6 +89,12 @@ CREATE TABLE IF NOT EXISTS email_ingest_log (
 -- For databases that ran an earlier version of this script.
 ALTER TABLE email_ingest_log ADD COLUMN IF NOT EXISTS
   category_hints TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(category_hints) <= 20);
+ALTER TABLE email_ingest_log ADD COLUMN IF NOT EXISTS
+  kind TEXT NOT NULL DEFAULT 'purchase' CHECK (kind IN ('purchase', 'bill'));
+ALTER TABLE email_ingest_log DROP CONSTRAINT IF EXISTS email_ingest_log_status_check;
+ALTER TABLE email_ingest_log ADD CONSTRAINT email_ingest_log_status_check CHECK (status IN (
+  'imported', 'unmapped_card', 'account_unavailable', 'unmapped_bill', 'no_recurring_match',
+  'rejected', 'skipped', 'failed'));
 CREATE INDEX IF NOT EXISTS idx_email_ingest_log_user_created
   ON email_ingest_log(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_email_ingest_log_transaction
@@ -77,8 +102,8 @@ CREATE INDEX IF NOT EXISTS idx_email_ingest_log_transaction
 
 -- Explicit grants so upgrades do not depend on default privileges. RLS below
 -- limits rows; the log is read/delete only for API users.
-REVOKE ALL ON email_ingest_settings, alert_card_mappings, email_ingest_log FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE, DELETE ON email_ingest_settings, alert_card_mappings TO authenticated;
+REVOKE ALL ON email_ingest_settings, alert_card_mappings, bill_template_mappings, email_ingest_log FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON email_ingest_settings, alert_card_mappings, bill_template_mappings TO authenticated;
 -- Upgraded databases grant new tables all four privileges by default (99_grants.sql).
 REVOKE INSERT, UPDATE ON email_ingest_log FROM authenticated;
 GRANT SELECT, DELETE ON email_ingest_log TO authenticated;
@@ -90,6 +115,10 @@ CREATE TRIGGER trg_email_ingest_settings_updated_at
 DROP TRIGGER IF EXISTS trg_alert_card_mappings_updated_at ON alert_card_mappings;
 CREATE TRIGGER trg_alert_card_mappings_updated_at
   BEFORE INSERT OR UPDATE ON alert_card_mappings
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+DROP TRIGGER IF EXISTS trg_bill_template_mappings_updated_at ON bill_template_mappings;
+CREATE TRIGGER trg_bill_template_mappings_updated_at
+  BEFORE INSERT OR UPDATE ON bill_template_mappings
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 DROP TRIGGER IF EXISTS trg_email_ingest_log_updated_at ON email_ingest_log;
 CREATE TRIGGER trg_email_ingest_log_updated_at
@@ -199,6 +228,35 @@ CREATE POLICY "Users can update their own alert card mappings"
 DROP POLICY IF EXISTS "Users can delete their own alert card mappings" ON alert_card_mappings;
 CREATE POLICY "Users can delete their own alert card mappings"
   ON alert_card_mappings FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
+ALTER TABLE bill_template_mappings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can view their own bill template mappings"
+  ON bill_template_mappings FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can insert their own bill template mappings"
+  ON bill_template_mappings FOR INSERT TO authenticated
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM recurring_templates r WHERE r.id = recurring_template_id AND r.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can update their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can update their own bill template mappings"
+  ON bill_template_mappings FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM recurring_templates r WHERE r.id = recurring_template_id AND r.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can delete their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can delete their own bill template mappings"
+  ON bill_template_mappings FOR DELETE TO authenticated
   USING (auth.uid() = user_id);
 
 ALTER TABLE email_ingest_log ENABLE ROW LEVEL SECURITY;
@@ -391,10 +449,11 @@ BEGIN
     AND t.transaction_date BETWEEN p_transaction_date - 3 AND p_transaction_date + 3
     AND r.is_transfer IS NOT TRUE
     AND c.type <> 'transfer'
-    -- One alert per row: a second equal charge is a purchase of its own.
+    -- One alert per row: a second equal charge is a purchase of its own. A bill
+    -- does not claim its row: the card charge that pays it still links to it.
     AND NOT EXISTS (
       SELECT 1 FROM email_ingest_log l
-      WHERE l.user_id = p_user_id AND l.transaction_id = t.id);
+      WHERE l.user_id = p_user_id AND l.transaction_id = t.id AND l.kind = 'purchase');
   IF cardinality(v_ids) IS DISTINCT FROM 1 THEN
     RETURN NULL;
   END IF;
@@ -483,6 +542,84 @@ BEGIN
     END IF;
   END IF;
   out_status := 'imported';
+END;
+$$;
+
+-- Apply one bill to its recurring transaction: the occurrence scheduled nearest
+-- the due date, within 15 days. Only an unposted row changes: it takes the
+-- bill's amount and due date and is confirmed as usual. When nothing is due
+-- (p_amount = 0) the occurrence is removed as if the user had deleted it.
+-- Callers hold the per-user advisory lock and record the outcome.
+CREATE OR REPLACE FUNCTION ingest.import_bill(
+  p_user_id uuid, p_issuer text, p_account_last4 text, p_amount bigint, p_due_date date,
+  OUT out_status text, OUT out_reason text, OUT out_transaction_id uuid
+)
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_template uuid;
+  v_row transactions%ROWTYPE;
+BEGIN
+  IF p_due_date < CURRENT_DATE THEN
+    out_status := 'skipped';
+    out_reason := 'The bill was already past its due date.';
+    RETURN;
+  END IF;
+
+  SELECT recurring_template_id INTO v_template
+  FROM bill_template_mappings
+  WHERE user_id = p_user_id AND issuer = p_issuer AND account_last4 = p_account_last4;
+  IF NOT FOUND THEN
+    out_status := 'unmapped_bill';
+    RETURN;
+  END IF;
+
+  -- Posted and user-deleted occurrences are considered too, so that a bill for
+  -- one of them is not applied to the next month's row instead.
+  SELECT t.* INTO v_row
+  FROM transactions t
+  JOIN recurring_templates r ON r.id = t.recurring_template_id AND r.user_id = t.user_id
+  WHERE t.user_id = p_user_id
+    AND t.recurring_template_id = v_template
+    AND (t.deleted_at IS NULL OR t.occurrence_skipped)
+    AND t.is_income IS NOT TRUE
+    AND t.transfer_group_id IS NULL
+    AND r.is_transfer IS NOT TRUE
+    AND abs(coalesce(t.recurring_occurrence_date, t.transaction_date) - p_due_date) <= 15
+  ORDER BY abs(coalesce(t.recurring_occurrence_date, t.transaction_date) - p_due_date),
+           (t.deleted_at IS NULL) DESC, t.created_at DESC
+  LIMIT 1;
+  IF NOT FOUND THEN
+    out_status := 'no_recurring_match';
+    out_reason := 'No upcoming recurring transaction within 15 days of the due date.';
+    RETURN;
+  END IF;
+  IF v_row.deleted_at IS NOT NULL THEN
+    out_status := 'skipped';
+    out_reason := 'The recurring transaction for this bill was deleted.';
+    RETURN;
+  END IF;
+  IF v_row.status = 'posted' THEN
+    out_status := 'skipped';
+    out_reason := 'The recurring transaction was already posted, so it was not changed.';
+    RETURN;
+  END IF;
+
+  out_transaction_id := v_row.id;
+  out_status := 'imported';
+  IF p_amount = 0 THEN
+    UPDATE transactions SET deleted_at = NOW(), occurrence_skipped = TRUE WHERE id = v_row.id;
+    out_reason := 'No payment due; the recurring transaction was removed.';
+    RETURN;
+  END IF;
+  -- recurring_occurrence_date keeps the schedule from generating the row again.
+  UPDATE transactions SET
+    amount = p_amount,
+    recurring_occurrence_date = coalesce(recurring_occurrence_date, transaction_date),
+    transaction_date = p_due_date
+  WHERE id = v_row.id;
+  out_reason := 'Updated a recurring transaction.';
 END;
 $$;
 
@@ -576,6 +713,77 @@ BEGIN
 END;
 $$;
 
+-- Entry point: one parsed bill; p_amount is 0 when no payment is due. Returns
+-- and repeats exactly like ingest_card_alert.
+CREATE OR REPLACE FUNCTION ingest.ingest_bill(
+  p_user_id uuid,
+  p_message_id text,
+  p_issuer text,
+  p_account_last4 text,
+  p_amount bigint,
+  p_due_date date,
+  p_biller text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_biller text := left(btrim(coalesce(p_biller, '')), 200);
+  v_existing email_ingest_log%ROWTYPE;
+  v_result record;
+BEGIN
+  PERFORM ingest.assert_enabled(p_user_id);
+  IF p_message_id IS NULL OR p_message_id !~ '^[A-Za-z0-9_-]{1,128}$'
+     OR p_issuer IS NULL OR p_issuer !~ '^[a-z0-9_]{1,32}$'
+     OR p_account_last4 IS NULL OR p_account_last4 !~ '^[0-9]{4}$'
+     OR p_amount IS NULL OR p_amount < 0 OR p_amount > 10000000000
+     OR p_due_date IS NULL
+     OR p_due_date NOT BETWEEN CURRENT_DATE - 366 AND CURRENT_DATE + 120
+     OR v_biller = '' THEN
+    RAISE EXCEPTION 'Invalid bill.' USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_user_id::text, 17493));
+
+  SELECT * INTO v_existing
+  FROM email_ingest_log
+  WHERE user_id = p_user_id AND message_id = p_message_id
+  FOR UPDATE;
+  IF FOUND AND v_existing.status NOT IN ('skipped', 'failed') THEN
+    RETURN jsonb_build_object(
+      'status', v_existing.status, 'duplicate', TRUE,
+      'transaction_id', v_existing.transaction_id);
+  END IF;
+
+  SELECT * INTO v_result FROM ingest.import_bill(
+    p_user_id, p_issuer, p_account_last4, p_amount, p_due_date);
+
+  INSERT INTO email_ingest_log (
+    user_id, message_id, kind, status, reason, issuer, card_last4,
+    amount, transaction_date, merchant, transaction_id
+  ) VALUES (
+    p_user_id, p_message_id, 'bill', v_result.out_status, v_result.out_reason, p_issuer, p_account_last4,
+    nullif(p_amount, 0), p_due_date, v_biller, v_result.out_transaction_id
+  )
+  ON CONFLICT (user_id, message_id) DO UPDATE SET
+    kind = EXCLUDED.kind,
+    status = EXCLUDED.status,
+    reason = EXCLUDED.reason,
+    issuer = EXCLUDED.issuer,
+    card_last4 = EXCLUDED.card_last4,
+    amount = EXCLUDED.amount,
+    transaction_date = EXCLUDED.transaction_date,
+    merchant = EXCLUDED.merchant,
+    transaction_id = EXCLUDED.transaction_id;
+
+  RETURN jsonb_build_object(
+    'status', v_result.out_status, 'duplicate', FALSE,
+    'transaction_id', v_result.out_transaction_id);
+END;
+$$;
+
 -- Entry point: an email that produced no alert (failed authentication,
 -- unsupported or unrecognized, or a parse error). Keeps the first outcome.
 CREATE OR REPLACE FUNCTION ingest.record_email_event(
@@ -621,12 +829,15 @@ $$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ingest FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[]) TO email_ingest;
+GRANT EXECUTE ON FUNCTION ingest.ingest_bill(uuid, text, text, text, bigint, date, text) TO email_ingest;
 GRANT EXECUTE ON FUNCTION ingest.record_email_event(uuid, text, text, text, text) TO email_ingest;
 GRANT EXECUTE ON FUNCTION ingest.user_status(uuid) TO email_ingest;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 4. retry_email_alerts() — user-facing: import the caller's alerts that were
---    waiting for a card mapping or an open account. Returns the number imported.
+--    waiting for a card mapping, an open account, a bill link or an upcoming
+--    recurring transaction. Bills whose row was cleared because its template was
+--    edited are applied again to the regenerated row. Returns the number imported.
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.retry_email_alerts()
 RETURNS integer
@@ -648,13 +859,21 @@ BEGIN
   FOR v_row IN
     SELECT * FROM email_ingest_log
     WHERE user_id = v_user
-      AND status IN ('unmapped_card', 'account_unavailable')
+      AND (status IN ('unmapped_card', 'account_unavailable', 'unmapped_bill', 'no_recurring_match')
+        OR (kind = 'bill' AND status = 'imported' AND transaction_date >= CURRENT_DATE
+          AND EXISTS (SELECT 1 FROM transactions t
+            WHERE t.id = transaction_id AND t.deleted_at IS NOT NULL AND NOT t.occurrence_skipped)))
     ORDER BY created_at
     FOR UPDATE
   LOOP
-    SELECT * INTO v_result FROM ingest.import_alert(
-      v_row.user_id, v_row.message_id, v_row.issuer, v_row.card_last4, v_row.amount,
-      v_row.transaction_date, v_row.merchant, v_row.category_hints);
+    IF v_row.kind = 'bill' THEN
+      SELECT * INTO v_result FROM ingest.import_bill(
+        v_row.user_id, v_row.issuer, v_row.card_last4, coalesce(v_row.amount, 0), v_row.transaction_date);
+    ELSE
+      SELECT * INTO v_result FROM ingest.import_alert(
+        v_row.user_id, v_row.message_id, v_row.issuer, v_row.card_last4, v_row.amount,
+        v_row.transaction_date, v_row.merchant, v_row.category_hints);
+    END IF;
     UPDATE email_ingest_log
     SET status = v_result.out_status,
         reason = v_result.out_reason,

@@ -29,7 +29,7 @@ inside the updated database container. Do not rerun the fresh-install initialize
 - `auth_admin`: LOGIN; auth-service CRUD on `auth.users` and
   `auth.refresh_tokens` only, not public financial tables. It is not an RLS bypass.
 - `email_ingest`: created NOLOGIN by `email_ingest.sql`; USAGE on the private
-  `ingest` schema and EXECUTE on its three entry points only. No table access.
+  `ingest` schema and EXECUTE on its four entry points only. No table access.
 - Only the database owner creates schema objects. Default public grants apply
   to future objects created by that same owner; rerun grants for other owners.
 
@@ -63,7 +63,7 @@ repeat/missing-ID calls, and preservation of existing owner-only hard deletes.
 Run [`tests/partnerships_rls.sql`](tests/partnerships_rls.sql) and
 [`tests/email_ingest.sql`](tests/email_ingest.sql) the same way. The email ingest
 checks cover the `email_ingest` role's privileges, opt-in, user isolation,
-duplicates, retries, category choice, and the review flag. The deployment smoke
+duplicates, retries, category choice, bills, and the review flag. The deployment smoke
 test (`scripts/test-selfhost.test.js`) runs all three.
 
 See the [SQL setup guide](../README.md) for the current shared scripts and the

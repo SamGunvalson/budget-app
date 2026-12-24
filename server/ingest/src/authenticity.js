@@ -57,9 +57,14 @@ export function readAuthResults(headers) {
   const empty = { trusted: false, dkimPassDomains: [], dmarcPass: false, dmarcFrom: null };
   if (!top) return empty;
   // Injecting a clause needs a quoted envelope address, since an unquoted one
-  // cannot hold spaces or semicolons. Banks never use those; the only quotes
-  // expected are around simple header.* values such as header.b="...".
-  if (top.replace(/\bheader\.\w+="[^";]*"/gi, "").includes('"')) return empty;
+  // cannot hold spaces or semicolons. The only quotes expected are around
+  // simple header.* values such as header.b="...".
+  // Bounce addresses holding a "=" are quoted too; one made only of plain
+  // address characters has no space or semicolon to start a clause with.
+  const unquoted = top
+    .replace(/\bheader\.\w+="[^";]*"/gi, "")
+    .replace(/\bsmtp\.mailfrom="[\w.+=@-]+"/gi, "");
+  if (unquoted.includes('"')) return empty;
   const [authservId, ...clauses] = top.split(";").map((part) => part.trim());
   if (authservId.toLowerCase() !== TRUSTED_AUTHSERV_ID) return empty;
   if ((top.match(/header\.from=/gi) ?? []).length > 1) return empty;

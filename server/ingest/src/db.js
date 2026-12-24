@@ -15,6 +15,13 @@ export function createDb(pool, userId) {
       );
       return rows[0]?.result ?? null;
     },
+    async ingestBill(b) {
+      const { rows } = await pool.query(
+        "SELECT ingest.ingest_bill($1, $2, $3, $4, $5, $6, $7) AS result",
+        [userId, b.messageId, b.issuer, b.accountLast4, b.amountCents, b.dueDate, b.biller],
+      );
+      return rows[0]?.result ?? null;
+    },
     async recordEvent({ messageId, status, reason = null, issuer = null }) {
       await pool.query(
         "SELECT ingest.record_email_event($1, $2, $3, $4, $5)",

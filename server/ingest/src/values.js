@@ -1,4 +1,6 @@
-// Shared value parsing for alert parsers: money, dates, merchant names.
+// Shared value parsing for alert parsers: money, dates, merchant names, bills.
+
+import { decodeEntities } from "./text.js";
 
 /** "$1,234.56" or "1234.56" → 123456 (integer cents). Never goes through floats. */
 export function parseAmountCents(str) {
@@ -62,4 +64,27 @@ export function normalizeMerchant(raw) {
     .replace(/\s+/g, " ")
     .trim();
   return { name, key };
+}
+
+/**
+ * Amount to pay on a bill, in cents. A credit balance ("-$5.00", "–$5.00",
+ * "($5.00)", "$5.00CR") or $0.00 means nothing is due and returns 0.
+ */
+export function parseBillCents(str) {
+  const value = decodeEntities(String(str ?? "")).trim();
+  if (/^\$?0+(?:\.00)?$/.test(value)) return 0;
+  const credit = /^[-\u2010-\u2015\u2212](.+)$/.exec(value) ?? /^\((.+)\)$/.exec(value)
+    ?? /^\$[-\u2010-\u2015\u2212](.+)$/.exec(value) ?? /^(.+?)CR$/i.exec(value);
+  if (credit) return parseAmountCents(credit[1]) === null ? null : 0;
+  return parseAmountCents(value);
+}
+
+/** Build a bill result from the raw text of its fields; null if any is missing or unreadable. */
+export function billAlert({ biller, account, dueDate, amount }) {
+  const digits = String(account ?? "").replace(/\D/g, "");
+  const amountCents = parseBillCents(amount);
+  const due = parseUsDate(dueDate ?? "");
+  const name = String(biller ?? "").trim();
+  if (!digits || amountCents === null || !due || !name) return null;
+  return { kind: "bill", accountLast4: digits.slice(-4).padStart(4, "0"), amountCents, dueDate: due, biller: name };
 }

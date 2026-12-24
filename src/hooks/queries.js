@@ -49,7 +49,9 @@ import { computeBalance, getSplitExpenses } from "../services/splitExpenses";
 import {
   getAlertCardMappings,
   getEmailIngestActivity,
+  getBillLinks,
   getEmailIngestSettings,
+  getUnlinkedBills,
   isEmailIngestUnavailable,
 } from "../services/emailIngest";
 
@@ -382,6 +384,25 @@ export function useAlertCardMappings({ enabled = true } = {}) {
   return useQuery({
     queryKey: ["email_ingest", "mappings"],
     queryFn: getAlertCardMappings,
+    retry: emailIngestRetry,
+    enabled,
+  });
+}
+
+export function useBillLinks({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["email_ingest", "bill_links"],
+    queryFn: getBillLinks,
+    retry: emailIngestRetry,
+    enabled,
+  });
+}
+
+/** Biller accounts that sent a bill but are not linked to a recurring transaction. */
+export function useUnlinkedBills({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["email_ingest", "unlinked_bills"],
+    queryFn: getUnlinkedBills,
     retry: emailIngestRetry,
     enabled,
   });

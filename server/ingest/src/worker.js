@@ -64,15 +64,24 @@ export async function processMessage({ id, gmail, db, labelId }) {
 
   const { alert } = result;
   try {
-    const outcome = await db.ingestAlert({
-      messageId: id,
-      issuer: alert.issuer,
-      cardLast4: alert.cardLast4,
-      amountCents: alert.amountCents,
-      transactionDate: alert.transactionDate,
-      merchant: alert.merchant,
-      hints: categoryHints(alert.merchant),
-    });
+    const outcome = alert.kind === "bill"
+      ? await db.ingestBill({
+        messageId: id,
+        issuer: alert.issuer,
+        accountLast4: alert.accountLast4,
+        amountCents: alert.amountCents,
+        dueDate: alert.dueDate,
+        biller: alert.biller,
+      })
+      : await db.ingestAlert({
+        messageId: id,
+        issuer: alert.issuer,
+        cardLast4: alert.cardLast4,
+        amountCents: alert.amountCents,
+        transactionDate: alert.transactionDate,
+        merchant: alert.merchant,
+        hints: categoryHints(alert.merchant),
+      });
     return outcome?.duplicate ? "duplicate" : outcome?.status ?? "imported";
   } catch (err) {
     if (!isPerMessageDbError(err)) throw err;

@@ -4,12 +4,23 @@ Turns credit-card purchase alert emails into budget transactions, within about
 a minute of the alert arriving. Each one lands with a guessed category and a
 **needs review** flag, so you can fix the description or category later.
 
-Supported alerts (purchases only):
+It also reads utility bills. A bill sets the real amount and due date on a
+recurring transaction you created with a placeholder amount.
+
+Supported card alerts (purchases only):
 
 | Issuer | Sender | Alert |
 | --- | --- | --- |
 | Wells Fargo | `alerts@notify.wellsfargo.com` | "You made a purchase" |
 | Capital One / Discover | `capitalone@notification.capitalone.com` | "A new transaction was charged to your account" |
+
+Supported bills:
+
+| Biller | Sender | Email |
+| --- | --- | --- |
+| Xcel Energy | `noreply@account.xcelenergy.com` | "Your Statement is Ready" |
+| CenterPoint Energy | `centerpoint.energy@tmr3.com` | "Your CenterPoint Energy bill is ready" |
+| Cities and utilities on InvoiceCloud | `no-reply@invoicecloud.net` | "Invoice# … Notification" |
 
 ## How it stays limited to your alerts
 
@@ -21,8 +32,8 @@ Supported alerts (purchases only):
 - Each email's sender is checked against Gmail's own DKIM/DMARC verdict.
   Spoofed "bank" emails are logged as `rejected` and never become transactions.
 - The service logs in to Postgres as `email_ingest`. That role cannot read or
-  write any table: it can call three functions. The two that write act only for
-  a user who has turned ingest on; the third reports whether it is on. Email bodies are never stored; only the parsed amount,
+  write any table: it can call four functions. The three that write act only for
+  a user who has turned ingest on; the fourth reports whether it is on. Email bodies are never stored; only the parsed amount,
   date, card's last 4 digits and merchant are kept.
 - Container logs contain Gmail message ids and outcomes only.
 
@@ -32,7 +43,8 @@ Supported alerts (purchases only):
 
 1. In Gmail, create a label named `budget-alerts`.
 2. Create a filter:
-   `from:(alerts@notify.wellsfargo.com OR capitalone@notification.capitalone.com)`
+   `from:(alerts@notify.wellsfargo.com OR capitalone@notification.capitalone.com OR noreply@account.xcelenergy.com OR centerpoint.energy@tmr3.com OR no-reply@invoicecloud.net)`
+   (leave out senders you don't use)
    → **Apply the label** `budget-alerts`. Tick **Also apply filter to matching
    conversations** if you want recent alerts picked up on the first run (it
    looks back 3 days).
@@ -106,6 +118,27 @@ becomes pending instead, so that confirming it records the split. These rows do
 not appear under **Imported**. If the amount differs or two rows could match,
 the alert is imported as usual and you delete the extra one.
 
+### Bills
+
+1. In the app, create a recurring expense for each bill, with any placeholder
+   amount and a day near the usual due date.
+2. When a bill arrives, it appears under **Settings → Email import → Bills**.
+   Choose its recurring transaction once and press **Link**. To link right away
+   instead of waiting, label a recent bill and run `once --days 40`.
+
+From then on, each bill updates the occurrence scheduled nearest its due date
+(within 15 days): the amount and date change, and it is confirmed as usual.
+
+- A bill with a credit balance or $0 due removes that month's transaction.
+- A transaction that is already posted is never changed. The bill is listed as
+  *Skipped* with its amount, so you can correct it yourself.
+- Several InvoiceCloud invoices can share a sender, such as a city's permit fees.
+  Only the account you linked updates; use **Dismiss** for the others.
+- Editing the recurring transaction regenerates its rows, then puts the
+  received bill amounts back.
+
+### Bank CSV
+
 You can still import the bank's CSV. A row that matches an emailed transaction
 (same account and amount, dates within 3 days) is listed as a possible duplicate
 and skipped by default, so the emailed one and your edits stay. If neither the
@@ -157,12 +190,13 @@ docker compose --env-file .env.selfhost logs -f ingest
   have changed its email. After updating to a version that reads it, run
   `once --days N` to import what was missed.
 - **`rejected`**: the email failed Gmail's sender authentication. If a real
-  bank email is rejected, open an issue with the `Authentication-Results`
+  email is rejected, open an issue with the `Authentication-Results`
   header (remove your address first).
 
-## Adding a bank
+## Adding a bank or biller
 
-Add a parser in `src/parsers/` (see `wellsfargo.js`), register it in
+Add a parser in `src/parsers/` (see `wellsfargo.js`, or
+`xcelenergy.js` for a bill), register it in
 `src/parsers/index.js`, and add a **synthetic** fixture under `test/fixtures/`:
 copy only the structure of a real alert and replace every address, card
 number, merchant, location, amount, date and tracking id. This repository is

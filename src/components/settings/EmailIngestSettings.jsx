@@ -4,16 +4,23 @@ import useAuth from '../../hooks/useAuth';
 import {
   useAccounts,
   useAlertCardMappings,
+  useBillLinks,
   useCategories,
   useEmailIngestActivity,
   useEmailIngestSettings,
+  useRecurringTemplates,
+  useUnlinkedBills,
 } from '../../hooks/queries';
 import {
   ALERT_ISSUERS,
+  billableTemplates,
   createAlertCardMapping,
   deleteAlertCardMapping,
+  deleteBillLink,
+  dismissUnlinkedBill,
   isEmailIngestUnavailable,
   issuerLabel,
+  linkBill,
   retryEmailAlerts,
   saveEmailIngestSettings,
 } from '../../services/emailIngest';
@@ -28,14 +35,16 @@ const STATUS_LABELS = {
   imported: { label: 'Imported', tone: 'text-emerald-700 dark:text-emerald-400' },
   unmapped_card: { label: 'Card not mapped', tone: 'text-orange-600 dark:text-orange-400' },
   account_unavailable: { label: 'Account closed', tone: 'text-orange-600 dark:text-orange-400' },
+  unmapped_bill: { label: 'Bill not linked', tone: 'text-orange-600 dark:text-orange-400' },
+  no_recurring_match: { label: 'Waiting', tone: 'text-orange-600 dark:text-orange-400' },
   rejected: { label: 'Rejected', tone: 'text-red-600 dark:text-red-400' },
   skipped: { label: 'Skipped', tone: 'text-stone-500 dark:text-stone-400' },
   failed: { label: 'Failed', tone: 'text-red-600 dark:text-red-400' },
 };
 
 const REASON_LABELS = {
-  unsupported_sender: 'Not from a supported bank',
-  unrecognized_alert: 'Not a purchase alert',
+  unsupported_sender: 'Not from a supported bank or biller',
+  unrecognized_alert: 'Not a purchase alert or bill',
   sender_not_authenticated: 'Sender could not be verified',
   message_too_large: 'Email too large',
   parse_error: 'Could not read the email',
@@ -66,7 +75,7 @@ function Switch({ checked, onChange, disabled, label }) {
 
 /**
  * Settings → Email import: turn ingest on, choose the fallback category, map
- * alert cards to accounts, and see recent ingest activity.
+ * alert cards to accounts, link bills to recurring transactions, and see recent ingest activity.
  */
 export default function EmailIngestSettings() {
   const queryClient = useQueryClient();
@@ -75,6 +84,9 @@ export default function EmailIngestSettings() {
   const settingsQuery = useEmailIngestSettings();
   const mappingsQuery = useAlertCardMappings();
   const activityQuery = useEmailIngestActivity();
+  const billLinksQuery = useBillLinks();
+  const unlinkedBillsQuery = useUnlinkedBills();
+  const templatesData = useRecurringTemplates().data;
   const accountsData = useAccounts().data;
   const categoriesData = useCategories().data;
   const accounts = useMemo(() => accountsData ?? [], [accountsData]);
@@ -84,11 +96,15 @@ export default function EmailIngestSettings() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState({ issuer: ALERT_ISSUERS[0].value, card_last4: '', account_id: '' });
+  // Recurring transaction chosen for each unlinked bill, by issuer and account.
+  const [billChoice, setBillChoice] = useState({});
   const [copied, setCopied] = useState(false);
 
   const settings = settingsQuery.data ?? null;
   const enabled = !!settings?.enabled;
   const mappings = mappingsQuery.data ?? [];
+  const billLinks = billLinksQuery.data ?? [];
+  const unlinkedBills = unlinkedBillsQuery.data ?? [];
   const activity = activityQuery.data ?? { recent: [], waitingCount: 0 };
 
   const openAccounts = useMemo(
@@ -107,10 +123,16 @@ export default function EmailIngestSettings() {
     [categories],
   );
 
-  const unavailable = [settingsQuery, mappingsQuery, activityQuery]
+  const templates = useMemo(() => billableTemplates(templatesData), [templatesData]);
+  const templateName = (id) => templates.find((t) => t.id === id)?.description ?? 'Unavailable recurring transaction';
+  const linkedTemplateIds = new Set(billLinks.map((l) => l.recurring_template_id));
+  const linkableTemplates = templates.filter((t) => !linkedTemplateIds.has(t.id));
+
+  const queries = [settingsQuery, mappingsQuery, billLinksQuery, unlinkedBillsQuery, activityQuery];
+  const unavailable = queries
     .some((q) => isEmailIngestUnavailable(q.error));
   const loadError = !unavailable
-    && (settingsQuery.error || mappingsQuery.error || activityQuery.error)?.message;
+    && queries.find((q) => q.error)?.error.message;
 
   const run = async (action, { success, alsoTransactions = false } = {}) => {
     setBusy(true);
@@ -156,7 +178,7 @@ export default function EmailIngestSettings() {
           <Switch
             checked={enabled}
             disabled={busy}
-            label="Import card alerts from email"
+            label="Import card alerts and bills from email"
             onChange={(next) => run(() => saveEmailIngestSettings({ enabled: next }), {
               success: next ? 'Email import is on.' : 'Email import is off.',
             })}
@@ -164,7 +186,8 @@ export default function EmailIngestSettings() {
         )}
       </div>
       <p className="mb-5 text-sm text-stone-500 dark:text-stone-400">
-        Card purchase alerts from your Gmail become transactions marked for review.
+        Card purchase alerts from your Gmail become transactions marked for review. Utility bills
+        update the amount and date of their recurring transaction.
       </p>
 
       {unavailable ? (
@@ -276,18 +299,98 @@ export default function EmailIngestSettings() {
             </form>
           </div>
 
+          {/* Bills. Accounts come from received emails, so there is no number to type. */}
+          <div className="@container">
+            <h3 className="mb-2 text-sm font-semibold text-stone-800 dark:text-stone-200">Bills</h3>
+            {billLinks.length === 0 && unlinkedBills.length === 0 && (
+              <p className="text-sm text-stone-500 dark:text-stone-400">
+                No bills yet. When one arrives, link it here to the recurring transaction it pays.
+              </p>
+            )}
+            {unlinkedBills.length > 0 && (
+              <ul className="mb-3 space-y-2">
+                {unlinkedBills.map((bill) => {
+                  const key = `${bill.issuer}|${bill.account_last4}`;
+                  const choice = billChoice[key] ?? '';
+                  return (
+                    <li key={key} className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 dark:border-orange-900 dark:bg-orange-950/40">
+                      <p className="text-sm text-stone-800 dark:text-stone-200">
+                        {bill.biller} ••{maskCardLast4(bill.account_last4)}
+                      </p>
+                      <p className="mb-2 text-xs text-stone-600 dark:text-stone-400">
+                        {bill.amount == null ? 'No payment due' : formatCurrency(bill.amount)} · due {formatDate(bill.due_date)}
+                      </p>
+                      <div className="grid items-center gap-2 @sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                        <select
+                          aria-label={`Recurring transaction for ${bill.biller}`}
+                          className={inputClass}
+                          disabled={busy}
+                          value={choice}
+                          onChange={(e) => setBillChoice((c) => ({ ...c, [key]: e.target.value }))}
+                        >
+                          <option value="">Choose recurring transaction…</option>
+                          {linkableTemplates.map((t) => <option key={t.id} value={t.id}>{t.description}</option>)}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={busy || !choice}
+                          onClick={() => run(() => linkBill(bill, choice), {
+                            alsoTransactions: true,
+                            success: (n) => (n > 0 ? 'Bill linked and applied.' : 'Bill linked. The next one will update the recurring transaction.'),
+                          })}
+                          className={buttonClasses({ variant: 'secondary', size: 'md' })}
+                        >
+                          Link
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => run(() => dismissUnlinkedBill(bill), { success: 'Bill dismissed.' })}
+                          className={buttonClasses({ variant: 'ghost', size: 'md' })}
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {billLinks.length > 0 && (
+              <ul className="divide-y divide-stone-200/60 rounded-xl border border-stone-200/60 dark:divide-stone-700 dark:border-stone-700">
+                {billLinks.map((l) => (
+                  <li key={l.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                    <span className="min-w-0 break-words text-stone-700 dark:text-stone-300">
+                      {l.biller} ••{maskCardLast4(l.account_last4)}
+                      <span className="text-stone-400"> → </span>
+                      {templateName(l.recurring_template_id)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => run(() => deleteBillLink(l.id), { success: 'Bill link removed.' })}
+                      className={buttonClasses({ variant: 'ghost', size: 'sm' })}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {/* Waiting alerts */}
           {activity.waitingCount > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300">
               <span>
-                {activity.waitingCount} alert{activity.waitingCount === 1 ? ' is' : 's are'} waiting for a card mapping or an open account.
+                {activity.waitingCount} alert{activity.waitingCount === 1 ? ' is' : 's are'} waiting for a card mapping, an open account or an upcoming recurring transaction.
               </span>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => run(retryEmailAlerts, {
                   alsoTransactions: true,
-                  success: (n) => (n === 0 ? 'Nothing could be imported yet. Check the card mappings.' : `Imported ${n} transaction${n === 1 ? '' : 's'}.`),
+                  success: (n) => (n === 0 ? 'Nothing could be imported yet. Check the cards and bills above.' : `Imported ${n} alert${n === 1 ? '' : 's'}.`),
                 })}
                 className={buttonClasses({ variant: 'secondary', size: 'sm' })}
               >

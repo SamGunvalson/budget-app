@@ -8,7 +8,7 @@
 import { normalizeMerchant, parseAmountCents, parseUsDate } from "../values.js";
 
 export const issuer = "wellsfargo";
-export const orgDomain = "wellsfargo.com";
+export const orgDomains = ["wellsfargo.com"];
 
 export function parse(text) {
   const amount = /You made a purchase of \$?\s*([\d,]+(?:\.\d{2})?)/i.exec(text);

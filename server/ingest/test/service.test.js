@@ -57,7 +57,7 @@ function fakeGmail(messages, { history, historyError } = {}) {
 }
 
 function fakeDb({ ingestError, userStatus = "enabled" } = {}) {
-  const calls = { ingest: [], events: [] };
+  const calls = { ingest: [], bills: [], events: [] };
   return {
     calls,
     userStatus: async () => userStatus,
@@ -65,6 +65,10 @@ function fakeDb({ ingestError, userStatus = "enabled" } = {}) {
       calls.ingest.push(a);
       if (ingestError) throw ingestError;
       return { status: "imported", duplicate: false, transaction_id: "t1" };
+    },
+    ingestBill: async (b) => {
+      calls.bills.push(b);
+      return { status: "unmapped_bill", duplicate: false, transaction_id: null };
     },
     recordEvent: async (e) => {
       calls.events.push(e);
@@ -111,6 +115,16 @@ test("first poll scans the label, imports alerts and saves the history position"
   assert.equal(db.calls.ingest[1].hints[0], "Dining Out");
   assert.equal(store.state.historyId, "900");
   assert.ok(store.state.lastSuccessAt);
+});
+
+test("a bill goes to the bill function, not the card one", async () => {
+  const db = fakeDb();
+  const result = await pollOnce({ gmail: fakeGmail({ b1: labelled(fixture("xcelenergy-bill.eml")) }), db, store: fakeStore(), config });
+  assert.deepEqual(result.outcomes, { unmapped_bill: 1 });
+  assert.equal(db.calls.ingest.length, 0);
+  assert.deepEqual(db.calls.bills, [{
+    messageId: "b1", issuer: "xcelenergy", accountLast4: "4321", amountCents: 4567, dueDate: "2026-01-28", biller: "Xcel Energy",
+  }]);
 });
 
 test("later polls read label history and skip anything without the label", async () => {

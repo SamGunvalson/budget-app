@@ -424,10 +424,11 @@ partner paid. See the [split service](../src/services/splitExpenses.js).
 
 ### Email alert ingest
 
-Card-alert emails become transactions awaiting review. The ingest service
+Card-alert emails become transactions awaiting review; utility bill emails
+update the amount and date of a recurring transaction. The ingest service
 (`server/ingest`) parses alerts and calls the `ingest` schema as the
 `email_ingest` role; see [email_ingest.sql](../sql_scripts/email_ingest.sql).
-Users only read and manage the three tables below.
+Users only read and manage the four tables below.
 
 #### Table: `email_ingest_settings`
 
@@ -458,6 +459,21 @@ switching ingest off after the category's type changed.
 Unique `(user_id, issuer, card_last4)`; account index. Owner-only RLS;
 INSERT/UPDATE `WITH CHECK` also requires an owned account.
 
+#### Table: `bill_template_mappings`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
+| `issuer` | TEXT | Required; `^[a-z0-9_]{1,32}$`: `xcelenergy`, `centerpoint`, `invoicecloud` |
+| `account_last4` | TEXT | Required; last four of the account digits shown in the email |
+| `biller` | TEXT | Required; 1–200 chars; display name |
+| `recurring_template_id` | UUID | Required; unique; FK to recurring templates, cascade delete |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Unique `(user_id, issuer, account_last4)`. Owner-only RLS; INSERT/UPDATE
+`WITH CHECK` also requires an owned template.
+
 #### Table: `email_ingest_log`
 
 | Column | Type | Constraint/default |
@@ -465,7 +481,8 @@ INSERT/UPDATE `WITH CHECK` also requires an owned account.
 | `id` | UUID | Primary key |
 | `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
 | `message_id` | TEXT | Required; Gmail message id, `^[A-Za-z0-9_-]{1,128}$` |
-| `status` | TEXT | Required; `imported`, `unmapped_card`, `account_unavailable`, `rejected`, `skipped`, `failed` |
+| `status` | TEXT | Required; `imported`, `unmapped_card`, `account_unavailable`, `unmapped_bill`, `no_recurring_match`, `rejected`, `skipped`, `failed` |
+| `kind` | TEXT | Required; default `purchase`; `purchase` or `bill`. For a bill, `card_last4` is the account's last 4, `transaction_date` the due date, `merchant` the biller, and a NULL `amount` means no payment is due |
 | `reason` | TEXT | Nullable; at most 200 chars |
 | `issuer`, `card_last4` | TEXT | Nullable; same formats as mappings |
 | `amount` | BIGINT | Nullable; positive cents |
@@ -488,7 +505,7 @@ grant adds on fresh installs.
 
 The `ingest` schema is not exposed by PostgREST; PUBLIC has no USAGE, and all
 its functions have PUBLIC execution revoked. `email_ingest` (created NOLOGIN;
-login is enabled at deployment) has schema USAGE and EXECUTE on exactly three
+login is enabled at deployment) has schema USAGE and EXECUTE on exactly four
 fixed-search-path SECURITY DEFINER entry points, and no table privileges:
 
 - `ingest.ingest_card_alert(p_user_id UUID, p_message_id TEXT, p_issuer TEXT,
@@ -512,6 +529,18 @@ fixed-search-path SECURITY DEFINER entry points, and no table privileges:
   `source_ref = 'email:' || message_id` (`ON CONFLICT DO NOTHING`), and upserts
   the log row. If that source's transaction exists but was deleted, nothing
   is created and the outcome is `skipped` ("deleted").
+- `ingest.ingest_bill(p_user_id UUID, p_message_id TEXT, p_issuer TEXT,
+  p_account_last4 TEXT, p_amount BIGINT, p_due_date DATE, p_biller TEXT)` returns
+  the same JSONB and treats repeats the same way. Amount 0 means no payment is
+  due; the due date must be within the past 366 and next 120 days. A bill past
+  its due date is `skipped`; an account without a mapping is `unmapped_bill`.
+  Otherwise it takes the template's occurrence scheduled nearest the due date,
+  within 15 days (`no_recurring_match` when none). A posted or user-deleted
+  occurrence is left alone (`skipped`). An unposted one takes the bill's amount
+  and due date, keeps its status and `recurring_occurrence_date`, and is
+  confirmed as usual; when no payment is due it is soft-deleted with
+  `occurrence_skipped`. Income, transfer and linked-account rows never match.
+  A bill does not claim its row, so the card alert for its payment still links to it.
 - `ingest.record_email_event(p_user_id UUID, p_message_id TEXT, p_status TEXT,
   p_reason TEXT DEFAULT NULL, p_issuer TEXT DEFAULT NULL)` returns void; logs a
   `rejected`/`skipped`/`failed` email for an enabled user, keeping any existing row.
@@ -533,7 +562,10 @@ is configured.
 
 `retry_email_alerts()` returns the integer count imported. It requires
 authentication, takes the caller's advisory lock, and re-runs the import for
-the caller's `unmapped_card`/`account_unavailable` log rows, using their saved `category_hints`. It is
+the caller's `unmapped_card`, `account_unavailable`, `unmapped_bill` and
+`no_recurring_match` log rows, using their saved `category_hints`. It also
+reapplies bills not yet due whose row was cleared by projection cleanup; the app
+calls it after a template edit regenerates rows. It is
 SECURITY DEFINER with fixed search path and explicit ownership
 (`user_id = auth.uid()`); execution is revoked from PUBLIC/anon and granted to
 authenticated.
@@ -692,6 +724,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.17
+**Document version**: 3.18
 
 **Last updated**: 2026-12-24

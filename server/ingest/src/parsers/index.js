@@ -5,9 +5,12 @@
 import { isAuthenticFrom, senderDomain, withinDomain } from "../authenticity.js";
 import { alertText } from "../text.js";
 import * as capitalone from "./capitalone.js";
+import * as centerpoint from "./centerpoint.js";
+import * as invoicecloud from "./invoicecloud.js";
 import * as wellsfargo from "./wellsfargo.js";
+import * as xcelenergy from "./xcelenergy.js";
 
-export const PARSERS = [wellsfargo, capitalone];
+export const PARSERS = [wellsfargo, capitalone, xcelenergy, centerpoint, invoicecloud];
 
 /**
  * @param {ReturnType<import("../mime.js").parseEmail>} email
@@ -18,9 +21,10 @@ export const PARSERS = [wellsfargo, capitalone];
  */
 export function parseAlert(email) {
   const fromDomain = senderDomain(email);
-  const parser = PARSERS.find((p) => withinDomain(fromDomain, p.orgDomain));
+  const domainOf = (p) => p.orgDomains.find((d) => withinDomain(fromDomain, d));
+  const parser = PARSERS.find(domainOf);
   if (!parser) return { status: "skipped", reason: "unsupported_sender" };
-  if (!isAuthenticFrom(email, parser.orgDomain)) {
+  if (!isAuthenticFrom(email, domainOf(parser))) {
     return { status: "rejected", reason: "sender_not_authenticated", issuer: parser.issuer };
   }
   const result = parser.parse(alertText(email));

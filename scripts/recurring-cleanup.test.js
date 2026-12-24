@@ -72,7 +72,8 @@ test("family refresh clears inactive children, resets markers, and then regenera
       { data: [], error: null },
       { data: [], error: null },
     ],
-    rpcs: [{ data: 3, error: null }],
+    // The second RPC fails as on a server without email import; the refresh still succeeds.
+    rpcs: [{ data: 3, error: null }, { error: { code: "PGRST202", message: "not found" } }],
   });
   assert.deepEqual(await recurring.refreshRecurringTemplateFamily("child"), {
     cleaned: 3, generated: 0,
@@ -93,6 +94,7 @@ test("family refresh clears inactive children, resets markers, and then regenera
   });
   assert.equal(calls[4].table, "recurring_templates");
   assert.equal(calls[5].table, "transactions");
+  assert.equal(calls.at(-1).name, "retry_email_alerts");
   assert.ok(!calls[1].steps.some((step) => step.method === "eq" && step.args[0] === "is_active"));
 });
 
@@ -115,6 +117,8 @@ test("orphan cleanup deletes only invalid occurrence IDs with a strictly future 
       }], error: null },
       { data: [
         { id: "valid", recurring_template_id: "template", transaction_date: "2026-11-10", recurring_occurrence_date: "2026-11-04" },
+        // Scheduled in the past, then moved to a bill's due date.
+        { id: "moved", recurring_template_id: "template", transaction_date: "2026-11-12", recurring_occurrence_date: "2026-11-01" },
         { id: "orphan", recurring_template_id: "template", transaction_date: "2026-11-05", recurring_occurrence_date: null },
       ], error: null },
     ],

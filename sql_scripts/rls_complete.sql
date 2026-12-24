@@ -309,6 +309,35 @@ CREATE POLICY "Users can delete their own alert card mappings"
   ON alert_card_mappings FOR DELETE TO authenticated
   USING (auth.uid() = user_id);
 
+ALTER TABLE bill_template_mappings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can view their own bill template mappings"
+  ON bill_template_mappings FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can insert their own bill template mappings"
+  ON bill_template_mappings FOR INSERT TO authenticated
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM recurring_templates r WHERE r.id = recurring_template_id AND r.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can update their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can update their own bill template mappings"
+  ON bill_template_mappings FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM recurring_templates r WHERE r.id = recurring_template_id AND r.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can delete their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can delete their own bill template mappings"
+  ON bill_template_mappings FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
 ALTER TABLE email_ingest_log ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can view their own email ingest log" ON email_ingest_log;
@@ -345,7 +374,7 @@ WHERE n.nspname = 'public'
     'budget_plans', 'budget_items',
     'recurring_templates', 'user_preferences',
     'partnerships', 'split_expenses',
-    'email_ingest_settings', 'alert_card_mappings', 'email_ingest_log'
+    'email_ingest_settings', 'alert_card_mappings', 'bill_template_mappings', 'email_ingest_log'
   )
 GROUP BY c.relname, c.relrowsecurity
 ORDER BY c.relname;

@@ -198,6 +198,7 @@ test('email ingest policies are mirrored in complete RLS and the ingest API stay
     [
       'GRANT USAGE ON SCHEMA ingest TO email_ingest;',
       'GRANT EXECUTE ON FUNCTION ingest.ingest_card_alert(uuid, text, text, text, bigint, date, text, text[]) TO email_ingest;',
+      'GRANT EXECUTE ON FUNCTION ingest.ingest_bill(uuid, text, text, text, bigint, date, text) TO email_ingest;',
       'GRANT EXECUTE ON FUNCTION ingest.record_email_event(uuid, text, text, text, text) TO email_ingest;',
       'GRANT EXECUTE ON FUNCTION ingest.user_status(uuid) TO email_ingest;',
     ],
@@ -205,7 +206,7 @@ test('email ingest policies are mirrored in complete RLS and the ingest API stay
   // Only the entry points run as definer; helpers rely on their caller.
   const definers = [...setup.matchAll(/CREATE OR REPLACE FUNCTION ([\w.]+)\([\s\S]*?\nAS \$\$/g)]
     .filter(([body]) => /SECURITY DEFINER/.test(body)).map(([, name]) => name);
-  assert.deepEqual(definers, ['ingest.ingest_card_alert', 'ingest.record_email_event', 'ingest.user_status', 'public.retry_email_alerts']);
+  assert.deepEqual(definers, ['ingest.ingest_card_alert', 'ingest.ingest_bill', 'ingest.record_email_event', 'ingest.user_status', 'public.retry_email_alerts']);
   assert.match(setup, /retry_email_alerts[\s\S]*?v_user uuid := auth\.uid\(\);[\s\S]*?WHERE user_id = v_user/);
   assert.match(setup, /REVOKE EXECUTE ON FUNCTION public\.retry_email_alerts\(\) FROM PUBLIC, anon;/);
   assert.match(setup, /GRANT SELECT, DELETE ON email_ingest_log TO authenticated;/);

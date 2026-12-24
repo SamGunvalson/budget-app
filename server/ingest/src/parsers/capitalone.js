@@ -9,7 +9,7 @@
 import { normalizeMerchant, parseAmountCents, parseMonthNameDate } from "../values.js";
 
 export const issuer = "capitalone";
-export const orgDomain = "capitalone.com";
+export const orgDomains = ["capitalone.com"];
 
 export function parse(text) {
   // The sentence may wrap across lines in the plain-text part.
