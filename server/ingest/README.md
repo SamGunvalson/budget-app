@@ -99,6 +99,13 @@ Imported transactions are counted right away and flagged for review. They
 appear under **Transactions → Imported**, where editing one or choosing
 **Mark reviewed** clears the flag.
 
+A charge from a recurring transaction is not added a second time. If exactly
+one recurring expense on the card's account has the same amount within 3 days,
+the alert is linked to it: it takes the alert's date and is posted. A split one
+becomes pending instead, so that confirming it records the split. These rows do
+not appear under **Imported**. If the amount differs or two rows could match,
+the alert is imported as usual and you delete the extra one.
+
 You can still import the bank's CSV. A row that matches an emailed transaction
 (same account and amount, dates within 3 days) is listed as a possible duplicate
 and skipped by default, so the emailed one and your edits stay. If neither the

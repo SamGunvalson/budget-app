@@ -359,6 +359,64 @@ BEGIN
 END;
 $$;
 
+-- A purchase that a recurring template already put in the register. Returns the
+-- transaction to link the alert to, or NULL to import it as a new one. It must
+-- be the only live, unclaimed recurring expense on the same account with the
+-- same amount within 3 days of the alert. An unposted match (and any companion
+-- leg) takes the alert's date and is posted. A split one stays pending, because
+-- the app records the split expense when it confirms the row.
+CREATE OR REPLACE FUNCTION ingest.match_recurring(
+  p_user_id uuid, p_account_id uuid, p_amount bigint, p_transaction_date date
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_ids uuid[];
+  v_group uuid;
+  v_split boolean;
+BEGIN
+  SELECT array_agg(t.id) INTO v_ids
+  FROM transactions t
+  JOIN recurring_templates r ON r.id = t.recurring_template_id AND r.user_id = t.user_id
+  JOIN categories c ON c.id = t.category_id
+  WHERE t.user_id = p_user_id
+    AND t.account_id = p_account_id
+    AND t.amount = p_amount
+    AND t.is_income IS NOT TRUE
+    AND t.deleted_at IS NULL
+    AND t.source_ref IS NULL
+    AND t.status IN ('projected', 'pending', 'posted')
+    AND t.transaction_date BETWEEN p_transaction_date - 3 AND p_transaction_date + 3
+    AND r.is_transfer IS NOT TRUE
+    AND c.type <> 'transfer'
+    -- One alert per row: a second equal charge is a purchase of its own.
+    AND NOT EXISTS (
+      SELECT 1 FROM email_ingest_log l
+      WHERE l.user_id = p_user_id AND l.transaction_id = t.id);
+  IF cardinality(v_ids) IS DISTINCT FROM 1 THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT t.transfer_group_id, coalesce(r.is_split, FALSE) INTO v_group, v_split
+  FROM transactions t
+  JOIN recurring_templates r ON r.id = t.recurring_template_id
+  WHERE t.id = v_ids[1];
+
+  -- recurring_occurrence_date keeps the schedule from generating the row again.
+  UPDATE transactions SET
+    status = CASE WHEN v_split THEN 'pending' ELSE 'posted' END,
+    recurring_occurrence_date = coalesce(recurring_occurrence_date, transaction_date),
+    transaction_date = p_transaction_date
+  WHERE user_id = p_user_id
+    AND deleted_at IS NULL
+    AND status IN ('projected', 'pending')
+    AND (id = v_ids[1] OR transfer_group_id = v_group);
+  RETURN v_ids[1];
+END;
+$$;
+
 -- Create the reviewable transaction for one parsed alert. Callers hold the
 -- per-user advisory lock and record the outcome in email_ingest_log.
 CREATE OR REPLACE FUNCTION ingest.import_alert(
@@ -386,6 +444,19 @@ BEGIN
     out_status := 'account_unavailable';
     out_reason := 'The mapped account is closed or inactive.';
     RETURN;
+  END IF;
+
+  -- A message that already made its own transaction is handled by the insert below.
+  IF NOT EXISTS (
+    SELECT 1 FROM transactions WHERE user_id = p_user_id AND source_ref = v_source_ref
+  ) THEN
+    out_transaction_id := ingest.match_recurring(
+      p_user_id, v_account.id, p_amount, p_transaction_date);
+    IF out_transaction_id IS NOT NULL THEN
+      out_status := 'imported';
+      out_reason := 'Matched a recurring transaction.';
+      RETURN;
+    END IF;
   END IF;
 
   v_category := ingest.resolve_category(p_user_id, p_merchant, p_category_hints);

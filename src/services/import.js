@@ -486,6 +486,30 @@ function matchEmailedTransactions(rows, emailed) {
   return matches;
 }
 
+/** Ids of the transactions that card alerts in this date range point to. */
+async function fetchAlertLinkedIds(minDate, maxDate) {
+  const PAGE_SIZE = 1000;
+  const ids = new Set();
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await db
+      .from("email_ingest_log")
+      .select("transaction_id")
+      .gte("transaction_date", minDate)
+      .lte("transaction_date", maxDate)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(
+        `Could not check for duplicates: ${error.message || "query failed"}`,
+      );
+    }
+    for (const row of data) {
+      if (row.transaction_id) ids.add(row.transaction_id);
+    }
+    if (data.length < PAGE_SIZE) return ids;
+  }
+}
+
 /**
  * Check for potential duplicate transactions: an existing transaction with the
  * same date and amount, or one created from a card-alert email for the same
@@ -517,7 +541,7 @@ export async function checkDuplicates(transactions) {
     const { data, error } = await db
       .from("transactions")
       .select(
-        "id, amount, transaction_date, description, payee, account_id, is_income, source_ref",
+        "id, amount, transaction_date, description, payee, account_id, is_income, source_ref, recurring_template_id",
       )
       .is("deleted_at", null)
       .gte("transaction_date", minDate)
@@ -545,7 +569,12 @@ export async function checkDuplicates(transactions) {
 
   if (!existing.length) return [];
 
-  const isEmailed = (tx) => Boolean(tx.source_ref?.startsWith("email:"));
+  // An alert matched to a recurring transaction leaves no source_ref on it.
+  const linked = existing.some((e) => e.recurring_template_id && !e.source_ref)
+    ? await fetchAlertLinkedIds(minDate, maxDate)
+    : new Set();
+  const isEmailed = (tx) =>
+    Boolean(tx.source_ref?.startsWith("email:")) || linked.has(tx.id);
   const sameDateAndAmount = (e, tx) =>
     e.transaction_date === tx.transaction_date && e.amount === tx.amount;
 

@@ -500,7 +500,14 @@ fixed-search-path SECURITY DEFINER entry points, and no table privileges:
   returns the recorded outcome without changes when the message is already
   logged (unless it was `skipped`/`failed`). Otherwise it maps the card to an
   account (`unmapped_card` when none; `account_unavailable` when closed or
-  inactive), picks a category, inserts a `posted` expense with
+  inactive). If exactly one live recurring expense on that account has the same
+  amount, is dated within 3 days of the alert, and is not yet claimed by an
+  alert, the log row points to it (`imported`, reason "Matched a recurring
+  transaction.") and nothing is inserted; transfer templates are excluded. A
+  `projected`/`pending` match and its companion legs take the alert date and
+  become `posted`, or `pending` for a split template so that confirming it in
+  the app creates the split. Such a row keeps `source_ref` null and is not
+  flagged for review. Otherwise it picks a category, inserts a `posted` expense with
   `needs_review = true`, payee and description set to the merchant, and
   `source_ref = 'email:' || message_id` (`ON CONFLICT DO NOTHING`), and upserts
   the log row. If that source's transaction exists but was deleted, nothing
@@ -685,6 +692,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.16
+**Document version**: 3.17
 
-**Last updated**: 2026-12-23
+**Last updated**: 2026-12-24

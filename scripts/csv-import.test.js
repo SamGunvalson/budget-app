@@ -318,6 +318,19 @@ const csvRow = (i, date, overrides = {}) => ({
   account_id: "card", is_income: false, ...overrides,
 });
 
+test("checkDuplicates treats a recurring row matched to an alert like an emailed one", async () => {
+  const recurring = emailed("r", "2026-12-10", { source_ref: null, recurring_template_id: "t" });
+  const run = async (log) => {
+    const { service } = await loadImport({
+      responses: [{ data: [recurring], error: null }, { data: log, error: null }],
+    });
+    const dupes = await service.checkDuplicates([csvRow(0, "2026-12-12")]);
+    return dupes.map((d) => [d.existingTransaction.id, d.fromEmail]);
+  };
+  assert.deepEqual(await run([{ transaction_id: "r" }]), [["r", true]]);
+  assert.deepEqual(await run([]), []);
+});
+
 test("checkDuplicates matches an emailed purchase within 3 days, across a year end", async () => {
   assert.deepEqual(await emailDupes([emailed("e", "2026-12-30")], [csvRow(0, "2027-01-02")]), [[0, "e", true]]);
   assert.deepEqual(await emailDupes([emailed("e", "2027-01-02")], [csvRow(0, "2026-12-30")]), [[0, "e", true]]);

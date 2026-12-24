@@ -109,6 +109,34 @@ DO $$ BEGIN
  ASSERT (SELECT v->>'status' FROM r WHERE k='m5b')='skipped';
 END $$;
 
+-- an alert for a recurring charge links to the generated row instead of adding one
+INSERT INTO recurring_templates(id,user_id,account_id,category_id,description,amount,frequency,start_date,is_split)
+SELECT ('40000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','Sub '||n,100,'monthly',current_date, n=2
+FROM generate_series(1,4) n;
+-- 1: plain; 2: split; 3 and 4: same amount, so ambiguous.
+INSERT INTO transactions(user_id,account_id,category_id,amount,description,transaction_date,status,recurring_template_id,recurring_occurrence_date)
+SELECT '10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001',
+  a,'Sub '||n,current_date+2,'pending',('40000000-0000-0000-0000-00000000000'||n)::uuid,current_date+2
+FROM (VALUES (1,1111),(2,2222),(3,3333),(4,3333)) v(n,a);
+SET LOCAL ROLE email_ingest;
+INSERT INTO r SELECT 'r1',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','r1','wellsfargo','1234',1111,current_date,'SUB');
+INSERT INTO r SELECT 'r2',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','r2','wellsfargo','1234',2222,current_date,'SUB');
+INSERT INTO r SELECT 'r3',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','r3','wellsfargo','1234',3333,current_date,'SUB');
+INSERT INTO r SELECT 'r1again',ingest.ingest_card_alert('10000000-0000-0000-0000-000000000001','r1b','wellsfargo','1234',1111,current_date,'SUB');
+RESET ROLE;
+DO $$ BEGIN
+ ASSERT (SELECT status='posted' AND transaction_date=current_date AND recurring_occurrence_date=current_date+2 AND NOT needs_review
+   FROM transactions WHERE amount=1111 AND recurring_template_id IS NOT NULL);
+ ASSERT (SELECT status='pending' AND transaction_date=current_date FROM transactions WHERE amount=2222);
+ ASSERT (SELECT count(*)=1 FROM transactions WHERE amount=2222);
+ ASSERT (SELECT bool_and(status='pending') AND count(*)=2 FROM transactions WHERE amount=3333 AND source_ref IS NULL);
+ ASSERT (SELECT count(*)=1 FROM transactions WHERE source_ref='email:r3');
+ -- The row already claimed by r1 cannot absorb a second charge.
+ ASSERT (SELECT count(*)=1 FROM transactions WHERE source_ref='email:r1b');
+ ASSERT (SELECT v->>'transaction_id' FROM r WHERE k='r1')=(SELECT id::text FROM transactions WHERE amount=1111 AND recurring_template_id IS NOT NULL);
+END $$;
+
 -- closed account and cross-user isolation
 UPDATE accounts SET closed_at=current_date WHERE id='10000000-0000-0000-0000-000000000001';
 SET LOCAL ROLE email_ingest;
