@@ -12,6 +12,7 @@ import {
   skipTransactionOffline as skipTransaction,
   bulkConfirmTransactionsOffline as bulkConfirmTransactions,
   bulkSkipTransactionsOffline as bulkSkipTransactions,
+  markTransactionsReviewedOffline as markTransactionsReviewed,
 } from "../services/offlineAware";
 import { nextSelectAll, resolveBulkIds } from "../utils/selectionRules";
 
@@ -269,7 +270,7 @@ export default function useTransactionManager({
   };
 
   // ---------- Confirm / Skip ----------
-  // Resolves to true when the transaction was confirmed, false when it failed
+  // Resolves to the confirmed transaction, or null when confirming failed
   // (the error is reported through onError), so callers can skip follow-up work.
   const handleConfirm = async (id) => {
     try {
@@ -278,10 +279,10 @@ export default function useTransactionManager({
         prev.map((t) => (t.id === updated.id ? updated : t)),
       );
       onDataChanged?.();
-      return true;
+      return updated;
     } catch (err) {
       reportError(err?.message || "Failed to confirm transaction.");
-      return false;
+      return null;
     }
   };
 
@@ -316,6 +317,39 @@ export default function useTransactionManager({
       onDataChanged?.();
     } catch (err) {
       reportError(err?.message || "Failed to confirm transactions.");
+    } finally {
+      setIsBulkBusy(false);
+    }
+  };
+
+  // ---------- Review (email imports) ----------
+  const applyReviewed = (results) => {
+    setTransactions((prev) => {
+      const map = new Map(results.map((r) => [r.id, r]));
+      return prev.map((t) => map.get(t.id) || t);
+    });
+  };
+
+  const handleMarkReviewed = async (id) => {
+    try {
+      applyReviewed(await markTransactionsReviewed([id]));
+      onDataChanged?.();
+      return true;
+    } catch (err) {
+      reportError(err?.message || "Failed to mark as reviewed.");
+      return false;
+    }
+  };
+
+  const handleBulkMarkReviewed = async (idsOverride) => {
+    setIsBulkBusy(true);
+    try {
+      const ids = resolveBulkIds(selectedIds, idsOverride);
+      applyReviewed(await markTransactionsReviewed(ids));
+      setSelectedIds(new Set());
+      onDataChanged?.();
+    } catch (err) {
+      reportError(err?.message || "Failed to mark as reviewed.");
     } finally {
       setIsBulkBusy(false);
     }
@@ -381,6 +415,9 @@ export default function useTransactionManager({
     handleSkip,
     handleBulkConfirm,
     handleBulkSkip,
+    // Review
+    handleMarkReviewed,
+    handleBulkMarkReviewed,
     // Utility
     reset,
   };

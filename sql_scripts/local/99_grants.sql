@@ -6,6 +6,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authentic
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, auth_admin;
+-- The email ingest log is written only by the ingest definer functions; keep
+-- API users to read/delete, matching email_ingest.sql on upgraded databases.
+REVOKE INSERT, UPDATE ON email_ingest_log FROM authenticated;
 
 -- Includes get_partner_email(uuid): authenticated-only; its own membership
 -- check and SECURITY DEFINER access to auth.users are deliberately preserved.

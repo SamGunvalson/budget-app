@@ -1,0 +1,36 @@
+Delivered-To: user@example.com
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@account.xcelenergy.com header.s=s1 header.b=AAAAAAAA;
+       spf=pass (google.com: domain of bounce-0@account.xcelenergy.com designates 192.0.2.30 as permitted sender) smtp.mailfrom=bounce-0@bounce.example.com;
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=account.xcelenergy.com
+Message-ID: <synthetic-bill-account.xcelenergy.com@example.invalid>
+From: "Xcel Energy" <noreply@account.xcelenergy.com>
+To: user@example.com
+Date: Fri, 2 Jan 2026 12:00:00 +0000
+Subject: Your Statement is Ready
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+https://example.invalid/view
+
+Usage Ending: 1/1/2026
+Account #: XX-00004321-X
+
+BILL SUMMARY
+Due Date: 1/28/2026
+Payment Amount:
+$45.67
+Auto Pay: https://example.invalid/autopay
+Enrolled
+Payment Date: 1/28/2026
+
+Current Charges*: $99.99
+--b1
+Content-Type: text/html; charset="utf-8"
+
+<div><b>Account #:</b> XX-00004321-X</div><div>BILL SUMMARY</div><div>Due Date: 1/28/2026<br><b>Payment Amount:</b><br><span><b>$45.67</b></span></div>
+--b1--

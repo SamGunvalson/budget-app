@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { computeGroupNet, computeSignedNet, transactionListRows } from '../src/utils/transactionGrouping.js';
+import { splitSourceTransaction } from '../src/utils/splitConfirm.js';
 import {
   buildStatusMap,
   hasNonPostedSelection,
@@ -43,6 +44,17 @@ test('a flat report drill-down preserves the supplied transaction order', () => 
   ];
   assert.deepEqual(transactionListRows(transactions, undefined, undefined, false),
     transactions.map((transaction) => ({ rowType: 'transaction', transaction })));
+});
+
+test('a confirmed split uses the main leg, at the confirmed amount', () => {
+  const template = { category_id: 'rent', amount: -100 };
+  const plain = { id: 'a', amount: 12000, category_id: 'rent', categories: { type: 'needs' } };
+  assert.equal(splitSourceTransaction(plain, template, []), plain);
+  const main = { ...plain, id: 'main', transfer_group_id: 'g' };
+  const companion = { id: 'comp', amount: 5000, category_id: 'xfer', categories: { type: 'transfer' }, transfer_group_id: 'g' };
+  assert.equal(splitSourceTransaction(main, template, [companion, main]), main);
+  assert.equal(splitSourceTransaction(companion, template, [companion, main]), main);
+  assert.equal(splitSourceTransaction(companion, template, [companion]), null);
 });
 
 // APP-11 — bulk actions only act on selected rows the filters still show.

@@ -558,7 +558,8 @@ rows** when the list is narrower than 900px:
   with the kebab menu at the end. A different description shows as the row's
   `title`.
 - **Status chips:** `Pending` (amber chip) and `Planned` (stone chip) sit
-  next to the payee. Other states (transfer, split, locked amount) stay as
+  next to the payee. `Review` (sky chip) marks an email-imported row that
+  has not been reviewed; it sits before `Pending`. Other states (transfer, split, locked amount) stay as
   small icons on the sub-line.
 - **Amounts:** income is `text-emerald-700 dark:text-emerald-400` with `+`.
   Expenses are **ink** (`text-stone-900 dark:text-stone-100`) with `−`, not

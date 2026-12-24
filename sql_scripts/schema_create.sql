@@ -184,6 +184,11 @@ CREATE TABLE transactions (
   -- TRUE when the user deleted this recurring occurrence (soft_delete_transaction),
   -- so the generator does not recreate it. Projection cleanup leaves it FALSE.
   occurrence_skipped     BOOLEAN     NOT NULL DEFAULT FALSE,
+  -- TRUE for rows created automatically (email alerts) until the user reviews them.
+  needs_review           BOOLEAN     NOT NULL DEFAULT FALSE,
+  -- Origin of an automatically created row, e.g. 'email:<gmail message id>'.
+  -- Unique per user (including deleted rows) so a source is imported once.
+  source_ref             TEXT        CHECK (char_length(source_ref) BETWEEN 1 AND 200),
   created_at             TIMESTAMPTZ DEFAULT NOW(),
   updated_at             TIMESTAMPTZ DEFAULT NOW(),
   deleted_at             TIMESTAMPTZ
@@ -242,6 +247,12 @@ CREATE INDEX idx_transactions_user_month
   WHERE deleted_at IS NULL;
 CREATE INDEX idx_transactions_status
   ON transactions(user_id, status, transaction_date);
+-- Covers deleted rows on purpose: a deleted imported row still blocks re-import.
+CREATE UNIQUE INDEX idx_transactions_source_ref
+  ON transactions(user_id, source_ref) WHERE source_ref IS NOT NULL;
+CREATE INDEX idx_transactions_needs_review
+  ON transactions(user_id, transaction_date DESC)
+  WHERE needs_review AND deleted_at IS NULL;
 
 
 -- ─────────────────────────────────────────────────────────────────────────────

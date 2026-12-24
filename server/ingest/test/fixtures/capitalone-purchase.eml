@@ -1,0 +1,48 @@
+Delivered-To: user@example.com
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@notification.capitalone.com header.s=sp1024sep2015 header.b=AAAAAAAA;
+       spf=pass (google.com: domain of bounce-0@notification.capitalone.com designates 192.0.2.20 as permitted sender) smtp.mailfrom=bounce-0@notification.capitalone.com;
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=notification.capitalone.com
+Return-Path: <bounce-0@notification.capitalone.com>
+Reply-To: Capital One<no-reply@capitalone.com>
+Message-ID: <synthetic-c1-0001@example.invalid>
+From: "Discover by Capital One" <capitalone@notification.capitalone.com>
+To: user@example.com
+Date: Tue, 10 Feb 2026 12:00:00 +0000
+Content-Type: multipart/alternative; boundary="_----synthetic/boundary===_11/85"
+MIME-Version: 1.0
+Subject: A new transaction was charged to your account
+
+--_----synthetic/boundary===_11/85
+Content-Transfer-Encoding: 7bit
+Content-Type: text/plain; charset="UTF-8"
+
+View posted transaction details.
+--
+Discover by Capital One
+--
+
+A purchase was charged to your account. 
+
+About your Discover it Card ending in 5678
+
+As requested, we're notifying you that on Feb. 10, 2026, at Example Cafe, a pending authorization or purchase in the amount of $45.67 was placed or charged on your Discover it Card.
+
+Note: You'll receive this notification for both purchases and pending authorizations, such as car rentals, hotel reservations and gas purchases, even if an actual transaction hasn't taken place.
+
+Please visit your account to view your pending and posted transactions.
+https://example.invalid/transactions
+--_----synthetic/boundary===_11/85
+Content-Transfer-Encoding: quoted-printable
+Content-Type: text/html; charset="UTF-8"
+
+<html><head><title>A new transaction was charged to your account</title>=0D=
+=0A<style type=3D"text/css">* {font-family: Arial;}</style></head>=0D=0A<body>=
+=0D=0A<div class=3D"preheader">View posted transaction details.&nbsp;&zwnj;&nb=
+sp;&zwnj;</div>=0D=0A<h1>A purchase was charged to your account.</h1>=0D=0A=
+<p style=3D"margin:0 0 24px;">About your Discover=C2=A0it Card ending in 5678</p>=0D=
+=0A<p style=3D"margin:0 0 24px;">As requested, we&rsquo;re notifying you=
+ that on Feb. 10, 2026, at Example Cafe, a pending authorization or purchase i=
+n the amount of $45.67 was placed or charged on your Discover it Card.</p>=
+=0D=0A<img src=3D"https://example.invalid/o.gif" width=3D"1" height=3D"1" alt=3D"" />=0D=0A</body></html>
+--_----synthetic/boundary===_11/85--

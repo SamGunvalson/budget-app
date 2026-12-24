@@ -227,11 +227,24 @@ expenses; liabilities add charges and subtract payments.
 | `recurring_occurrence_date` | DATE | Nullable; original schedule date, unchanged by date edits |
 | `amount_locked` | BOOLEAN | Required; default false; true once the user edits a generated statement payment's amount |
 | `occurrence_skipped` | BOOLEAN | Required; default false; set by `soft_delete_transaction` when a recurring occurrence is deleted, so it is not regenerated. Projection cleanup leaves it false |
+| `needs_review` | BOOLEAN | Required; default false; true for rows created automatically (email alerts) until the user reviews them |
+| `source_ref` | TEXT | Nullable; 1–200 chars; origin of an automatic row, `email:<gmail message id>` |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Default `now()` |
 | `deleted_at` | TIMESTAMPTZ | Nullable soft-delete timestamp |
 
 Live-row indexes cover user/date, category, account, transfer group, and
-user/month; there is also a user/status/date index. Recurring deduplication is
+user/month; there is also a user/status/date index. `(user_id, source_ref)` is unique where
+`source_ref` is not null, **including deleted rows**, so a deleted imported
+transaction is never re-imported. A partial `(user_id, transaction_date DESC)`
+index covers live rows with `needs_review`.
+
+The invoker `transactions_review_guard()` BEFORE UPDATE trigger (installed by
+[email_ingest.sql](../sql_scripts/email_ingest.sql)) keeps `source_ref`
+unchanged, never lets an update set `needs_review` (only ingest inserts flag
+rows, so a stale offline copy cannot re-flag a reviewed row), and clears it
+when an update changes a flagged row's category, description, payee, amount,
+account, date, or `is_income`. Clients mark a row reviewed by updating
+`needs_review` to false. Recurring deduplication is
 unique `(recurring_template_id, recurring_occurrence_date, account_id)` for
 live rows with non-null template and occurrence. Account ID permits two transfer
 legs for the same occurrence. The core base also includes the generation
@@ -271,7 +284,10 @@ When both arrays are supplied their filters intersect; an empty array matches
 nothing. The fixed-search-path SECURITY DEFINER RPC only updates owned, live
 recurring rows with projected/pending status on or after the cutoff, preserving
 posted transactions and past rows. Execution is authenticated-only. Template
-refresh uses template-family IDs (including inactive children); orphan cleanup
+refresh, pause and resume pass template-family IDs (including inactive children)
+with the IDs of rows scheduled for today or later: a row whose original
+occurrence has passed but was moved to an upcoming date is kept, because
+generation would not recreate it. Deleting a template clears those too. Orphan cleanup
 uses transaction IDs and tomorrow's cutoff. No transaction policies are widened.
 
 ### Table: `recurring_templates`
@@ -409,6 +425,157 @@ add `partner_share` when the user paid and subtract it when the partner paid.
 For settlements, add `total_amount` when the user paid and subtract when the
 partner paid. See the [split service](../src/services/splitExpenses.js).
 
+### Email alert ingest
+
+Card-alert emails become transactions awaiting review; utility bill emails
+update the amount and date of a recurring transaction. The ingest service
+(`server/ingest`) parses alerts and calls the `ingest` schema as the
+`email_ingest` role; see [email_ingest.sql](../sql_scripts/email_ingest.sql).
+Users only read and manage the four tables below.
+
+#### Table: `email_ingest_settings`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `user_id` | UUID | Primary key; FK to `auth.users`, cascade delete |
+| `enabled` | BOOLEAN | Required; default false |
+| `fallback_category_id` | UUID | Nullable; FK to categories, set NULL on delete; category for unmatched merchants |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Per-user opt-in: ingest refuses users with no row or `enabled = false`.
+Owner-only RLS for all operations; INSERT/UPDATE `WITH CHECK` also requires an
+owned fallback category. Its type is not checked there: ingest ignores a
+fallback that is not `needs`/`wants`/`savings`, and a type check would block
+switching ingest off after the category's type changed.
+
+#### Table: `alert_card_mappings`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
+| `issuer` | TEXT | Required; `^[a-z0-9_]{1,32}$`, e.g. `wellsfargo`, `capitalone` |
+| `card_last4` | TEXT | Required; four digits |
+| `account_id` | UUID | Required; FK to accounts, cascade delete |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Unique `(user_id, issuer, card_last4)`; account index. Owner-only RLS;
+INSERT/UPDATE `WITH CHECK` also requires an owned account.
+
+#### Table: `bill_template_mappings`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
+| `issuer` | TEXT | Required; `^[a-z0-9_]{1,32}$`: `xcelenergy`, `centerpoint`, `invoicecloud` |
+| `account_last4` | TEXT | Required; last four of the account digits shown in the email |
+| `biller` | TEXT | Required; 1–200 chars; name from the bill, part of the match |
+| `recurring_template_id` | UUID | Required; unique; FK to recurring templates, cascade delete |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Unique `(user_id, issuer, account_last4, lower(biller))`, because one issuer
+(InvoiceCloud) serves many billers. Owner-only RLS; INSERT/UPDATE
+`WITH CHECK` also requires an owned template.
+
+#### Table: `email_ingest_log`
+
+| Column | Type | Constraint/default |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `user_id` | UUID | Required; FK to `auth.users`, cascade delete |
+| `message_id` | TEXT | Required; Gmail message id, `^[A-Za-z0-9_-]{1,128}$` |
+| `status` | TEXT | Required; `imported`, `unmapped_card`, `account_unavailable`, `unmapped_bill`, `no_recurring_match`, `rejected`, `skipped`, `failed` |
+| `kind` | TEXT | Required; default `purchase`; `purchase` or `bill`. For a bill, `card_last4` is the account's last 4, `transaction_date` the due date, `merchant` the biller, and a NULL `amount` means no payment is due |
+| `reason` | TEXT | Nullable; at most 200 chars |
+| `issuer`, `card_last4` | TEXT | Nullable; same formats as mappings |
+| `amount` | BIGINT | Nullable; positive cents |
+| `transaction_date` | DATE | Nullable |
+| `merchant` | TEXT | Nullable; 1–200 chars |
+| `category_hints` | TEXT[] | Required; default empty; at most 20 category name guesses, reused by `retry_email_alerts()` |
+| `transaction_id` | UUID | Nullable; FK to transactions, set NULL on delete |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Required; default `now()`; `updated_at` trigger-maintained |
+
+Unique `(user_id, message_id)`; indexes on `(user_id, created_at DESC)` and
+`transaction_id`. Stores parsed alert fields only, never email bodies.
+`rejected` means the sender failed Gmail's DKIM/DMARC verdict; `skipped` means
+an unsupported sender or non-purchase alert. RLS allows owners SELECT and
+DELETE only; there are no INSERT/UPDATE policies, so only the definer functions
+write it. API grants match: `email_ingest.sql` revokes INSERT/UPDATE from
+`authenticated` and grants SELECT and DELETE, and `local/99_grants.sql` revokes the INSERT/UPDATE its blanket table
+grant adds on fresh installs.
+
+#### Ingest functions and role
+
+The `ingest` schema is not exposed by PostgREST; PUBLIC has no USAGE, and all
+its functions have PUBLIC execution revoked. `email_ingest` (created NOLOGIN;
+login is enabled at deployment) has schema USAGE and EXECUTE on exactly four
+fixed-search-path SECURITY DEFINER entry points, and no table privileges:
+
+- `ingest.ingest_card_alert(p_user_id UUID, p_message_id TEXT, p_issuer TEXT,
+  p_card_last4 TEXT, p_amount BIGINT, p_transaction_date DATE, p_merchant TEXT,
+  p_category_hints TEXT[] DEFAULT '{}')` returns JSONB
+  `{ status, duplicate, transaction_id }`. It requires an enabled settings row,
+  validates input (amount 1 cent–$100M, date within the past 366 and next 7
+  days, at most 20 hints), takes the owner's category advisory lock, and
+  returns the recorded outcome without changes when the message is already
+  logged (unless it was `skipped`/`failed`). Otherwise it maps the card to an
+  account (`unmapped_card` when none; `account_unavailable` when closed or
+  inactive). If exactly one live recurring expense on that account has the same
+  amount, is dated within 3 days of the alert, and is not yet claimed by an
+  alert, the log row points to it (`imported`, reason "Matched a recurring
+  transaction.") and nothing is inserted; transfer templates are excluded. A
+  `projected`/`pending` match and its companion legs take the alert date and
+  become `posted`, or `pending` for a split template so that confirming it in
+  the app creates the split. Such a row keeps `source_ref` null and is not
+  flagged for review. Otherwise it picks a category, inserts a `posted` expense with
+  `needs_review = true`, payee and description set to the merchant, and
+  `source_ref = 'email:' || message_id` (`ON CONFLICT DO NOTHING`), and upserts
+  the log row. If that source's transaction exists but was deleted, nothing
+  is created and the outcome is `skipped` ("deleted").
+- `ingest.ingest_bill(p_user_id UUID, p_message_id TEXT, p_issuer TEXT,
+  p_account_last4 TEXT, p_amount BIGINT, p_due_date DATE, p_biller TEXT)` returns
+  the same JSONB and treats repeats the same way. Amount 0 means no payment is
+  due; the due date must be within the past 366 and next 120 days. A bill past
+  its due date is `skipped`; an account without a mapping for that issuer,
+  last four and biller (ignoring case) is `unmapped_bill`.
+  Otherwise it takes the template's occurrence scheduled nearest the due date,
+  within 15 days (`no_recurring_match` when none). A posted or user-deleted
+  occurrence is left alone (`skipped`). An unposted one takes the bill's amount
+  and due date, keeps its status and `recurring_occurrence_date`, and is
+  confirmed as usual; when no payment is due it is soft-deleted with
+  `occurrence_skipped`. Income, transfer and linked-account rows never match.
+  The occurrence is locked first, so a confirmation made at the same time wins.
+  A bill does not claim its row, so the card alert for its payment still links to it.
+- `ingest.record_email_event(p_user_id UUID, p_message_id TEXT, p_status TEXT,
+  p_reason TEXT DEFAULT NULL, p_issuer TEXT DEFAULT NULL)` returns void; logs a
+  `rejected`/`skipped`/`failed` email for an enabled user, keeping any existing row.
+- `ingest.user_status(p_user_id UUID)` returns TEXT `enabled`, `disabled` or
+  `not_set_up` (no settings row); read-only, used by the
+  service's `check` command and before every poll.
+
+Category choice: the category of the user's latest reviewed, posted,
+non-transfer expense dated within the past two years (never the future) whose payee or description has the same
+`ingest.merchant_key` (lowercase letters only, digits and punctuation removed;
+matches `normalizeMerchant().key` in the ingest service), in an active,
+unarchived needs/wants/savings category other than the fallback; else the first
+hint naming such a category; else the fallback. The fallback is the configured
+category when it is an active, unarchived needs/wants/savings category;
+otherwise the user's needs/wants/savings `Uncategorized` category (restored from
+archive, or created as a `wants` category; named `Uncategorized purchases` when an
+income or transfer category already has the name), which is saved as the fallback only when none
+is configured.
+
+`retry_email_alerts()` returns the integer count imported. It requires
+authentication, takes the caller's advisory lock, and re-runs the import for
+the caller's `unmapped_card`, `account_unavailable`, `unmapped_bill` and
+`no_recurring_match` log rows, using their saved `category_hints`. It also
+reapplies bills not yet due whose row was cleared by projection cleanup; the app
+calls it after a template edit regenerates rows. It is
+SECURITY DEFINER with fixed search path and explicit ownership
+(`user_id = auth.uid()`); execution is revoked from PUBLIC/anon and granted to
+authenticated.
+
 ## Aggregation and mutation contracts
 
 All aggregation and batched mutation functions below are SECURITY INVOKER,
@@ -530,7 +697,8 @@ and repairs.
 | [category_archiving.sql](../sql_scripts/category_archiving.sql) | Archive column/RPC/guards; after core base and updated-at migration |
 | [phase3_aggregations.sql](../sql_scripts/phase3_aggregations.sql) | Aggregation RPCs/helper/indexes; after required columns exist |
 | [phase4_mutations.sql](../sql_scripts/phase4_mutations.sql) | Batched writes, atomic transfer-leg updates, transaction deletion feed, skipped recurring occurrence feed, and closed-account guard; follows aggregation installation |
-| [rls_complete.sql](../sql_scripts/rls_complete.sql) | Drops/recreates complete policies; requires partnership/split tables too |
+| [email_ingest.sql](../sql_scripts/email_ingest.sql) | Re-runnable email ingest tables, policies, private `ingest` schema/functions, NOLOGIN `email_ingest` role, and `retry_email_alerts`; after phase-4 mutations |
+| [rls_complete.sql](../sql_scripts/rls_complete.sql) | Drops/recreates complete policies; requires partnership/split and email ingest tables too |
 | [migrations/recurring_occurrence_date.sql](../sql_scripts/migrations/recurring_occurrence_date.sql) | Existing-row backfill and dedup-index replacement; column and both indexes now in core base |
 | [migrations/transactions_soft_delete_rls.sql](../sql_scripts/migrations/transactions_soft_delete_rls.sql) | Repairs legacy transaction RLS and installs soft-delete RPC; effects in current core base |
 | [migrations/recurring_projection_cleanup.sql](../sql_scripts/migrations/recurring_projection_cleanup.sql) | Installs owner-scoped recurring cleanup RPC; included in current phase-4 mutations |
@@ -546,6 +714,7 @@ and repairs.
 | [migrations/sync_integrity.sql](../sql_scripts/migrations/sync_integrity.sql) | Server-stamped `updated_at` triggers on all synced tables, the incremental-pull index, `update_transfer_legs`, and `get_deleted_transaction_ids`; included in current updated-at and phase-4 scripts |
 | [migrations/recurring_skipped_occurrences.sql](../sql_scripts/migrations/recurring_skipped_occurrences.sql) | Adds transaction `occurrence_skipped`, marks it in `soft_delete_transaction`, and installs `get_skipped_recurring_occurrences`; folded into core base and phase-4 mutations. No backfill |
 | [migrations/partnership_hardening_rls.sql](../sql_scripts/migrations/partnership_hardening_rls.sql) | Pending-only partnership inserts, `partnerships_guard` trigger, one-active-partnership indexes, split payer/transaction checks; folded into split base and complete RLS |
+| [migrations/email_alert_ingest.sql](../sql_scripts/migrations/email_alert_ingest.sql) | Adds transaction `needs_review`/`source_ref` and their indexes, then includes `email_ingest.sql`; folded into core base and email ingest setup |
 
 The [local SQL README](../sql_scripts/local/README.md) documents local roles,
 auth helpers, default grants, initialization, and the legacy local-fix entrypoint
@@ -561,6 +730,6 @@ for local compatibility and RLS rules. The
 [security guide](./SECURITY.md) explains invariants; the
 [archive](./archive/README.md) contains historical plans, not current contracts.
 
-**Document version**: 3.13
+**Document version**: 3.19
 
-**Last updated**: 2026-11-30
+**Last updated**: 2026-12-24

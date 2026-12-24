@@ -38,3 +38,6 @@ android/*.jks
 
 # Playwright MCP snapshots/screenshots
 .playwright-mcp/
+
+# Email ingest local data (Gmail refresh token, poll state)
+server/ingest/data/

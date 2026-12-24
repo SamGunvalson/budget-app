@@ -300,7 +300,145 @@ test("checkDuplicates flags rows matching an existing date and amount", async ()
     { _rowIndex: 1, transaction_date: "2024-03-05", amount: 999 },
     { _rowIndex: 2, transaction_date: "2024-03-06", amount: 1250 },
   ]);
-  assert.deepEqual(dupes, [{ rowIndex: 0, existingTransaction: existing[0] }]);
+  assert.deepEqual(dupes, [{ rowIndex: 0, existingTransaction: existing[0], fromEmail: false, uncertain: false }]);
+});
+
+// Runs checkDuplicates and returns [rowIndex, existing id, fromEmail] tuples.
+async function emailDupes(existing, rows) {
+  const { service } = await loadImport({ responses: [{ data: existing, error: null }] });
+  const dupes = await service.checkDuplicates(rows);
+  return dupes.map((d) => [d.rowIndex, d.existingTransaction.id, d.fromEmail]);
+}
+const emailed = (id, date, overrides = {}) => ({
+  id, amount: 500, transaction_date: date, description: "Blue Bottle", payee: "Blue Bottle",
+  account_id: "card", is_income: false, source_ref: `email:${id}`, ...overrides,
+});
+const csvRow = (i, date, overrides = {}) => ({
+  _rowIndex: i, amount: 500, transaction_date: date, description: "SQ *BLUE BOTTLE 0123", payee: "",
+  account_id: "card", is_income: false, ...overrides,
+});
+
+test("checkDuplicates treats a recurring row matched to an alert like an emailed one", async () => {
+  const recurring = emailed("r", "2026-12-10", { source_ref: null, recurring_template_id: "t" });
+  const run = async (log) => {
+    const { service } = await loadImport({
+      responses: [{ data: [recurring], error: null }, { data: log, error: null }],
+    });
+    const dupes = await service.checkDuplicates([csvRow(0, "2026-12-12")]);
+    return dupes.map((d) => [d.existingTransaction.id, d.fromEmail]);
+  };
+  assert.deepEqual(await run([{ transaction_id: "r" }]), [["r", true]]);
+  assert.deepEqual(await run([]), []);
+});
+
+test("checkDuplicates matches an emailed purchase within 3 days, across a year end", async () => {
+  assert.deepEqual(await emailDupes([emailed("e", "2026-12-30")], [csvRow(0, "2027-01-02")]), [[0, "e", true]]);
+  assert.deepEqual(await emailDupes([emailed("e", "2027-01-02")], [csvRow(0, "2026-12-30")]), [[0, "e", true]]);
+  assert.deepEqual(await emailDupes([emailed("e", "2026-12-29")], [csvRow(0, "2027-01-02")]), []);
+});
+
+test("checkDuplicates only widens the date for emailed rows of the same account, amount and direction", async () => {
+  const row = csvRow(0, "2026-12-12");
+  for (const overrides of [
+    { source_ref: null }, { account_id: "other" }, { amount: 501 }, { is_income: true },
+  ]) {
+    assert.deepEqual(await emailDupes([emailed("e", "2026-12-10", overrides)], [row]), [], JSON.stringify(overrides));
+  }
+  // The same-date rule still applies across accounts.
+  assert.deepEqual(await emailDupes([emailed("e", "2026-12-12", { account_id: "other" })], [row]), [[0, "e", true]]);
+});
+
+test("checkDuplicates lets each emailed purchase cover one CSV row", async () => {
+  // Two equal purchases, one alert: the second is new even on the same date.
+  assert.deepEqual(
+    await emailDupes([emailed("e", "2026-12-10")], [csvRow(0, "2026-12-10"), csvRow(1, "2026-12-10")]),
+    [[0, "e", true]],
+  );
+  // Every row is matched when a full pairing exists.
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e2", "2026-12-13"), emailed("e1", "2026-12-10")],
+      [csvRow(0, "2026-12-15"), csvRow(1, "2026-12-12")],
+    ),
+    [[0, "e2", true], [1, "e1", true]],
+  );
+});
+
+test("checkDuplicates moves a same-merchant match when that covers one more row", async () => {
+  // Row 0 takes e2 (same date) first, but only e2 is within reach of row 1.
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e1", "2026-12-10"), emailed("e2", "2026-12-13")],
+      [csvRow(0, "2026-12-13"), csvRow(1, "2026-12-16")],
+    ),
+    [[0, "e1", true], [1, "e2", true]],
+  );
+  // The move can pass along a chain.
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e1", "2026-12-10"), emailed("e2", "2026-12-13"), emailed("e3", "2026-12-16")],
+      [csvRow(0, "2026-12-13"), csvRow(1, "2026-12-16"), csvRow(2, "2026-12-19")],
+    ),
+    [[0, "e1", true], [1, "e2", true], [2, "e3", true]],
+  );
+  // A same-date match stays put when moving it would not help.
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e1", "2026-12-10"), emailed("e2", "2026-12-13")],
+      [csvRow(0, "2026-12-13"), csvRow(1, "2026-12-17")],
+    ),
+    [[0, "e2", true]],
+  );
+});
+
+test("checkDuplicates prefers the emailed purchase from the same merchant", async () => {
+  assert.deepEqual(
+    await emailDupes(
+      [emailed("e", "2026-12-10")],
+      [csvRow(0, "2026-12-10", { description: "CITY PARKING" }), csvRow(1, "2026-12-12")],
+    ),
+    [[1, "e", true]],
+  );
+});
+
+test("a match on amount alone is uncertain and is imported by default", async () => {
+  const dupesFor = async (row) => {
+    const { service } = await loadImport({ responses: [{ data: [emailed("e", "2026-12-10")], error: null }] });
+    const duplicates = await service.checkDuplicates([row]);
+    const groups = service.groupDuplicatesForReview([row], duplicates);
+    return [duplicates.map((d) => d.uncertain), [...service.defaultIncludedGroups(groups, duplicates)]];
+  };
+  assert.deepEqual(await dupesFor(csvRow(0, "2026-12-11", { description: "CITY PARKING" })), [[true], [0]]);
+  // The same merchant, or the same date, is enough to skip by default.
+  assert.deepEqual(await dupesFor(csvRow(0, "2026-12-11")), [[false], []]);
+  assert.deepEqual(await dupesFor(csvRow(0, "2026-12-10", { description: "CITY PARKING" })), [[false], []]);
+});
+
+test("a same-date match outranks an uncertain emailed one", async () => {
+  const other = emailed("t", "2026-12-11", { source_ref: null, account_id: "other" });
+  const row = csvRow(0, "2026-12-11", { description: "CITY PARKING" });
+  assert.deepEqual(await emailDupes([emailed("e", "2026-12-10"), other], [row]), [[0, "t", false]]);
+});
+
+test("a transfer pair with one certain duplicate stays skipped by default", async () => {
+  const { service } = await loadImport();
+  const valid = [0, 1].map((i) => ({ _rowIndex: i }));
+  const duplicates = [{ rowIndex: 0, uncertain: true }, { rowIndex: 1, uncertain: false }];
+  const groups = service.groupDuplicatesForReview(valid, duplicates, new Map([[0, 1]]));
+  assert.equal(service.defaultIncludedGroups(groups, duplicates).size, 0);
+});
+
+test("checkDuplicates names the missing database upgrade", async () => {
+  const { service } = await loadImport({ responses: [{ data: null, error: { code: "42703", message: "column does not exist" } }] });
+  await assert.rejects(service.checkDuplicates([csvRow(0, "2026-12-10")]), /email_alert_ingest\.sql/);
+});
+
+test("checkDuplicates does not spend an emailed match on a row that was already imported", async () => {
+  const imported = emailed("t", "2026-12-10", { source_ref: null });
+  assert.deepEqual(
+    await emailDupes([emailed("e", "2026-12-11"), imported], [csvRow(0, "2026-12-10"), csvRow(1, "2026-12-13")]),
+    [[0, "t", false], [1, "e", true]],
+  );
 });
 
 test("groupDuplicatesForReview keeps both legs of a transfer pair in one group", async () => {

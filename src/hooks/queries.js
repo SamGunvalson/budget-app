@@ -28,6 +28,7 @@ import {
   getTransactionsOffline,
   getTransactionsForYearOffline,
   getPendingReviewCountOffline,
+  getNeedsReviewCountOffline,
   getTransactionYearsOffline,
   getAccountsOffline,
   getAccountBalancesOffline,
@@ -45,6 +46,14 @@ import {
 } from "../services/offlineAware";
 import { getPartnership, getPartnerEmail, getPartnerId } from "../services/partnerships";
 import { computeBalance, getSplitExpenses } from "../services/splitExpenses";
+import {
+  getAlertCardMappings,
+  getEmailIngestActivity,
+  getBillLinks,
+  getEmailIngestSettings,
+  getUnlinkedBills,
+  isEmailIngestUnavailable,
+} from "../services/emailIngest";
 
 // ── Transactions ──────────────────────────────────────────────────────────
 
@@ -54,12 +63,17 @@ import { computeBalance, getSplitExpenses } from "../services/splitExpenses";
  * — array of rows joined with `categories` and `accounts`.
  */
 export function useTransactions(filters = {}, { enabled = true } = {}) {
-  const { month, year, status } = filters;
+  const { month, year, status, needsReview } = filters;
   return useQuery({
     queryKey: [
       "transactions",
       "list",
-      { month: month ?? null, year: year ?? null, status: status ?? null },
+      {
+        month: month ?? null,
+        year: year ?? null,
+        status: status ?? null,
+        ...(needsReview ? { needsReview: true } : {}),
+      },
     ],
     queryFn: () => getTransactionsOffline(filters),
     enabled,
@@ -87,6 +101,15 @@ export function useTransactionsForYears(years, { enabled = true } = {}) {
       queryFn: () => getTransactionsForYearOffline({ year }),
       enabled: enabled && year != null,
     })),
+  });
+}
+
+/** Count of email-imported transactions awaiting review (all dates). */
+export function useNeedsReviewCount({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["transactions", "needsReviewCount"],
+    queryFn: () => getNeedsReviewCountOffline(),
+    enabled,
   });
 }
 
@@ -336,6 +359,61 @@ export function useTransactionYears({ enabled = true } = {}) {
   return useQuery({
     queryKey: ["transactions", "years"],
     queryFn: () => getTransactionYearsOffline(),
+    enabled,
+  });
+}
+
+// ── Email alert ingest (not Dexie-mirrored; online only) ─────────────────
+//
+// Keys start with "email_ingest"; writes invalidate that prefix explicitly.
+// A server without the ingest tables fails fast instead of retrying.
+
+const emailIngestRetry = (failureCount, error) =>
+  !isEmailIngestUnavailable(error) && failureCount < 2;
+
+export function useEmailIngestSettings({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["email_ingest", "settings"],
+    queryFn: getEmailIngestSettings,
+    retry: emailIngestRetry,
+    enabled,
+  });
+}
+
+export function useAlertCardMappings({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["email_ingest", "mappings"],
+    queryFn: getAlertCardMappings,
+    retry: emailIngestRetry,
+    enabled,
+  });
+}
+
+export function useBillLinks({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["email_ingest", "bill_links"],
+    queryFn: getBillLinks,
+    retry: emailIngestRetry,
+    enabled,
+  });
+}
+
+/** Biller accounts that sent a bill but are not linked to a recurring transaction. */
+export function useUnlinkedBills({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["email_ingest", "unlinked_bills"],
+    queryFn: getUnlinkedBills,
+    retry: emailIngestRetry,
+    enabled,
+  });
+}
+
+/** `{ recent, waitingCount }` from the ingest log. */
+export function useEmailIngestActivity({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["email_ingest", "activity"],
+    queryFn: () => getEmailIngestActivity(),
+    retry: emailIngestRetry,
     enabled,
   });
 }

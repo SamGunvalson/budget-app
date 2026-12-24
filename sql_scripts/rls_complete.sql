@@ -5,6 +5,8 @@
 -- corrects existing definitions. All replacements are applied atomically.
 -- Existing databases must first apply migrations/transactions_soft_delete_rls.sql
 -- to ensure the soft-delete RPC exists before tightening transaction visibility.
+-- The email ingest tables must exist too (email_ingest.sql, or on an existing
+-- database migrations/email_alert_ingest.sql).
 --
 -- Security invariant this script enforces:
 --   Every table that holds user data must:
@@ -242,6 +244,112 @@ CREATE POLICY "Members can delete split expenses"
   );
 
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- email ingest (settings, card mappings, log) — identical to email_ingest.sql
+-- ─────────────────────────────────────────────────────────────────────────────
+ALTER TABLE email_ingest_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own email ingest settings" ON email_ingest_settings;
+CREATE POLICY "Users can view their own email ingest settings"
+  ON email_ingest_settings FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own email ingest settings" ON email_ingest_settings;
+CREATE POLICY "Users can insert their own email ingest settings"
+  ON email_ingest_settings FOR INSERT TO authenticated
+  WITH CHECK (
+    auth.uid() = user_id
+    AND (fallback_category_id IS NULL OR EXISTS (
+      SELECT 1 FROM categories c
+      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()))
+  );
+
+DROP POLICY IF EXISTS "Users can update their own email ingest settings" ON email_ingest_settings;
+CREATE POLICY "Users can update their own email ingest settings"
+  ON email_ingest_settings FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND (fallback_category_id IS NULL OR EXISTS (
+      SELECT 1 FROM categories c
+      WHERE c.id = fallback_category_id AND c.user_id = auth.uid()))
+  );
+
+DROP POLICY IF EXISTS "Users can delete their own email ingest settings" ON email_ingest_settings;
+CREATE POLICY "Users can delete their own email ingest settings"
+  ON email_ingest_settings FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
+ALTER TABLE alert_card_mappings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own alert card mappings" ON alert_card_mappings;
+CREATE POLICY "Users can view their own alert card mappings"
+  ON alert_card_mappings FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own alert card mappings" ON alert_card_mappings;
+CREATE POLICY "Users can insert their own alert card mappings"
+  ON alert_card_mappings FOR INSERT TO authenticated
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = account_id AND a.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can update their own alert card mappings" ON alert_card_mappings;
+CREATE POLICY "Users can update their own alert card mappings"
+  ON alert_card_mappings FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = account_id AND a.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can delete their own alert card mappings" ON alert_card_mappings;
+CREATE POLICY "Users can delete their own alert card mappings"
+  ON alert_card_mappings FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
+ALTER TABLE bill_template_mappings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can view their own bill template mappings"
+  ON bill_template_mappings FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can insert their own bill template mappings"
+  ON bill_template_mappings FOR INSERT TO authenticated
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM recurring_templates r WHERE r.id = recurring_template_id AND r.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can update their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can update their own bill template mappings"
+  ON bill_template_mappings FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM recurring_templates r WHERE r.id = recurring_template_id AND r.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Users can delete their own bill template mappings" ON bill_template_mappings;
+CREATE POLICY "Users can delete their own bill template mappings"
+  ON bill_template_mappings FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
+ALTER TABLE email_ingest_log ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own email ingest log" ON email_ingest_log;
+CREATE POLICY "Users can view their own email ingest log"
+  ON email_ingest_log FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete their own email ingest log" ON email_ingest_log;
+CREATE POLICY "Users can delete their own email ingest log"
+  ON email_ingest_log FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
 COMMIT;
 
 -- =============================================================================
@@ -265,7 +373,8 @@ WHERE n.nspname = 'public'
     'transactions', 'accounts', 'categories',
     'budget_plans', 'budget_items',
     'recurring_templates', 'user_preferences',
-    'partnerships', 'split_expenses'
+    'partnerships', 'split_expenses',
+    'email_ingest_settings', 'alert_card_mappings', 'bill_template_mappings', 'email_ingest_log'
   )
 GROUP BY c.relname, c.relrowsecurity
 ORDER BY c.relname;

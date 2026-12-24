@@ -11,6 +11,7 @@ import {
   checkDuplicates,
   bulkInsertTransactions,
   groupDuplicatesForReview,
+  defaultIncludedGroups,
   generateImportReport,
   downloadFile,
 } from '../../services/import';
@@ -232,8 +233,11 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
       const duplicates = await checkDuplicates(valid);
       if (duplicates.length > 0) {
         // Pause: possible duplicates are skipped unless the user opts them in.
+        // Uncertain ones start opted in.
         setPendingImport({ valid, validationErrors, transferPairs: reindexedPairs, duplicates });
-        setIncludedDuplicates(new Set());
+        setIncludedDuplicates(
+          defaultIncludedGroups(groupDuplicatesForReview(valid, duplicates, reindexedPairs), duplicates)
+        );
         setStep(STEPS.DUPLICATES);
         return;
       }
@@ -252,6 +256,17 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
       pendingImport
         ? groupDuplicatesForReview(pendingImport.valid, pendingImport.duplicates, pendingImport.transferPairs)
         : [],
+    [pendingImport]
+  );
+  // Rows whose purchase is already here from a card-alert email. The dates and
+  // names can differ, so the review shows the transaction being kept.
+  const emailMatchByRow = useMemo(
+    () =>
+      new Map(
+        (pendingImport?.duplicates ?? [])
+          .filter((dupe) => dupe.fromEmail)
+          .map((dupe) => [dupe.rowIndex, dupe])
+      ),
     [pendingImport]
   );
   const reviewRowCount = duplicateGroups.reduce((sum, group) => sum + group.rows.length, 0);
@@ -392,8 +407,8 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
             </p>
             <p className="text-xs text-amber-700 dark:text-amber-400">
               {reviewRowCount} of {pendingImport.valid.length} transaction{pendingImport.valid.length === 1 ? '' : 's'} match
-              an existing transaction with the same date and amount{hasPairedDuplicates ? ', or are the other half of a linked transfer that does' : ''}.
-              They will be skipped unless you tick them below.
+              an existing transaction with the same date and amount{emailMatchByRow.size > 0 ? ', or one imported from a card alert within a few days' : ''}{hasPairedDuplicates ? ', or are the other half of a linked transfer that does' : ''}.
+              Only the ticked ones will be imported{emailMatchByRow.size > 0 ? '; the existing transactions and your edits to them stay as they are' : ''}.
             </p>
           </div>
 
@@ -425,15 +440,25 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
                           ↔ Linked transfer — imported or skipped together
                         </span>
                       )}
-                      {group.rows.map((tx) => (
-                        <span key={tx._rowIndex} className="flex items-center gap-3">
-                          <span className="w-24 shrink-0 text-stone-500 dark:text-stone-400">{formatDate(tx.transaction_date)}</span>
-                          <span className="min-w-0 flex-1 truncate">{tx.description || tx.payee || '—'}</span>
-                          <span className={`shrink-0 font-medium ${tx.is_income ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-900 dark:text-stone-100'}`}>
-                            {formatCurrency(tx.amount)}
+                      {group.rows.map((tx) => {
+                        const emailed = emailMatchByRow.get(tx._rowIndex);
+                        return (
+                          <span key={tx._rowIndex} className="block">
+                            <span className="flex items-center gap-3">
+                              <span className="w-24 shrink-0 text-stone-500 dark:text-stone-400">{formatDate(tx.transaction_date)}</span>
+                              <span className="min-w-0 flex-1 truncate">{tx.description || tx.payee || '—'}</span>
+                              <span className={`shrink-0 font-medium ${tx.is_income ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-900 dark:text-stone-100'}`}>
+                                {formatCurrency(tx.amount)}
+                              </span>
+                            </span>
+                            {emailed && (
+                              <span className="mt-0.5 block truncate text-xs text-stone-500 dark:text-stone-400">
+                                {emailed.uncertain ? 'Same amount as a card alert, maybe a different purchase' : 'Already here from a card alert'}: {emailed.existingTransaction.description || emailed.existingTransaction.payee || '—'}, {formatDate(emailed.existingTransaction.transaction_date)}
+                              </span>
+                            )}
                           </span>
-                        </span>
-                      ))}
+                        );
+                      })}
                     </span>
                   </label>
                 </li>
@@ -528,7 +553,7 @@ export default function ImportCSV({ categories: allCategories, accounts, onCompl
                 ⚠ Possible Duplicates Skipped
               </p>
               <p className="text-xs text-amber-700 dark:text-amber-400">
-                {skippedDuplicates} transaction{skippedDuplicates === 1 ? ' was' : 's were'} not imported because a transaction with the same date and amount already exists, or because it is the other half of a linked transfer that does.
+                {skippedDuplicates} transaction{skippedDuplicates === 1 ? ' was' : 's were'} not imported because a matching transaction already exists, or because it is the other half of a linked transfer that does.
               </p>
             </div>
           )}

@@ -195,6 +195,22 @@ Run these from the Unraid web terminal (**>_** icon) or over SSH. Plain
        < /mnt/user/appdata/budget-app/report_as_of.sql
      ```
 
+   **Migrations that include other files** (they contain a `\ir` line, such as
+   `migrations/email_alert_ingest.sql`) must run with `-f` from the image path:
+   piped input resolves the include against the wrong directory. For an
+   unreleased branch, copy the whole `sql_scripts/` folder to the server, then
+   into the container, and run it from there:
+
+   ```bash
+   docker cp /mnt/user/appdata/budget-app/sql_scripts "$DB":/tmp/branch_sql
+   docker exec "$DB" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+     -f /tmp/branch_sql/migrations/email_alert_ingest.sql
+   docker exec "$DB" rm -rf /tmp/branch_sql
+   ```
+
+   Re-running `rls_complete.sql` also requires that migration first, because
+   it covers the email ingest tables.
+
    A successful run prints a run of `DROP FUNCTION` and `CREATE FUNCTION`
    lines and ends with `NOTIFY` and `COMMIT`. If any line says `ERROR`, the
    whole transaction rolled back and nothing changed.
@@ -311,6 +327,21 @@ docker compose --env-file .env.selfhost exec -T db psql -X -v ON_ERROR_STOP=1 -U
 ```
 
 To verify, `\df get_plan_vs_actual` in `psql` should list `p_as_of date`.
+
+### Email alert ingest
+
+Apply [`migrations/email_alert_ingest.sql`](../sql_scripts/migrations/email_alert_ingest.sql)
+to every existing volume, whether or not you use email ingest:
+[`rls_complete.sql`](../sql_scripts/rls_complete.sql) now covers its tables.
+It adds two `transactions` columns and the ingest tables, is safe to rerun, and
+must run with `-f` because it includes `email_ingest.sql`:
+
+```bash
+docker compose --env-file .env.selfhost exec -T db psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /sql_scripts/migrations/email_alert_ingest.sql
+```
+
+The optional `ingest` service (Compose profile `email-ingest`) is off by
+default. To set it up, follow the [ingest service guide](../server/ingest/README.md).
 
 ### RLS repair
 

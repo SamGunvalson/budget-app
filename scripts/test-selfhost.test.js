@@ -62,10 +62,10 @@ test("image-only stack initializes, authenticates, enforces RLS, and preserves d
       assert.equal(page.headers.get("x-frame-options"), "DENY", path);
       assert.ok(page.headers.get("cache-control"), path);
     }
-    compose("exec", "-T", "db", "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres",
-      "-d", "postgres", "-f", "/sql_scripts/local/tests/transactions_rls.sql");
-    compose("exec", "-T", "db", "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres",
-      "-d", "postgres", "-f", "/sql_scripts/local/tests/partnerships_rls.sql");
+    for (const checks of ["transactions_rls", "partnerships_rls", "email_ingest"]) {
+      compose("exec", "-T", "db", "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres",
+        "-d", "postgres", "-f", `/sql_scripts/local/tests/${checks}.sql`);
+    }
     const email = "smoke@example.com";
     const password = randomBytes(24).toString("hex");
     const signup = await request("/auth/v1/signup", { email, password });

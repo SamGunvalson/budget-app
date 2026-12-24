@@ -1,0 +1,58 @@
+Delivered-To: user@example.com
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@notify.wellsfargo.com header.s=wfb2 header.b="AAAAAAAA";
+       spf=pass (google.com: domain of alerts@notify.wellsfargo.com designates 192.0.2.10 as permitted sender) smtp.mailfrom=alerts@notify.wellsfargo.com;
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=wellsfargo.com
+Return-Path: <alerts@notify.wellsfargo.com>
+Date: Thu, 15 Jan 2026 12:00:00 -0800 (PST)
+From: Wells Fargo <alerts@notify.wellsfargo.com>
+To: user@example.com
+Message-ID: <synthetic-wf-0001@example.invalid>
+Subject: =?UTF-8?Q?You_made_a_purchase_over=C2=A0$1.00?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; 
+	boundary="----=_Part_1_111.222"
+
+------=_Part_1_111.222
+Content-Type: multipart/related; 
+	boundary="----=_Part_2_333.444"
+
+------=_Part_2_333.444
+Content-Type: text/html;charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE HTML>
+<html lang=3D"en">
+=09 <head>
+=09=09<title>Wells Fargo Alert</title>
+=09=09 <style>
+    .headercontentarea p {text-align: center; color: #3B3331;}
+</style>
+=09 </head>
+=09<body align=3D"center">
+=09=09=09=09=09=09=09<h1 style=3D"padding:16px 0 0 0; font-size: 40px;">
+=09=09=09=09=09=09=09=09You made a purchase of=C2=A0$1,234.56</h1>
+=09=09                <!--[if mso]>
+=09=09=09=09=09=09=09<td style=3D"padding:16px 0 0 0;">
+=09=09                <![endif]-->
+=09=09                <!--[if !mso]><!-->
+=09=09=09=09=09=09<td style=3D" padding:0;">
+=09=09                 <!--<![endif]-->
+=09=09=09=09=09=09=09=09<div class=3D"headercontentarea"><p>with credit car=
+d ...1234</p></div></td></tr>
+=09=09=09=09=09=09=09=09<div class=3D"bodycontentarea"><p  >You can <=
+a href=3D"https://example.invalid/alerts"><strong>change the amount</strong></a>=C2=A0for thi=
+s alert or stop it at any time.</p></div></td></tr>
+=09=09=09=09=09=09=09=09<div class=3D"bodycontentarea"><p>Merchant:=C2=A0<s=
+trong>EXAMPLE HARDWARE #1234=C2=A0in=C2=A0SPRINGFIELD, IL,=C2=A0USA</strong=
+></p></div></td></tr>
+=09=09=09=09=09=09=09=09<div class=3D"bodycontentarea"><p>Date:=C2=A0<stron=
+g>01/15/2026</strong></p></div></td></tr>
+=09=09=09=09=09=09=09=09<div class=3D"bodycontentarea"><p>Don't recognize t=
+his transaction?=C2=A0Please call the number on the back of your card.</p></div></td></tr>
+<img src=3D"https://example.invalid/pixel" height=3D"1" width=3D"1" alt=3D"" />
+</body>
+</html>
+------=_Part_2_333.444--
+
+------=_Part_1_111.222--

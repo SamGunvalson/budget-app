@@ -11,10 +11,11 @@ import { amountLockedAfterEdit } from "../utils/statementPayments";
 /**
  * Fetch active transactions for the current user, optionally filtered by month/year and status.
  * Joins with categories for display.
- * @param {{ month?: number, year?: number, status?: 'projected'|'pending'|'posted'|'all' }} filters
+ * @param {{ month?: number, year?: number, status?: 'projected'|'pending'|'posted'|'all', needsReview?: boolean }} filters
+ *   `needsReview: true` limits the list to rows awaiting review (email imports).
  * @returns {Promise<Array>} List of transaction objects (newest first)
  */
-export async function getTransactions({ month, year, status } = {}) {
+export async function getTransactions({ month, year, status, needsReview } = {}) {
   const PAGE_SIZE = 1000;
   let allData = [];
   let from = 0;
@@ -42,6 +43,9 @@ export async function getTransactions({ month, year, status } = {}) {
     // Status filter: omit or pass 'all' to get everything
     if (status && status !== "all") {
       query = query.eq("status", status);
+    }
+    if (needsReview) {
+      query = query.eq("needs_review", true);
     }
 
     const { data, error } = await query;
@@ -856,6 +860,45 @@ export async function getTransactionYears() {
   const { data, error } = await db.rpc("get_transaction_years");
   if (error) throw error;
   return (data || []).map((y) => Number(y));
+}
+
+/**
+ * Count of transactions imported automatically (email alerts) that still need review.
+ * @returns {Promise<number>}
+ */
+export async function getNeedsReviewCount() {
+  const { count, error } = await db
+    .from("transactions")
+    .select("id", { count: "exact", head: true })
+    .is("deleted_at", null)
+    .eq("needs_review", true);
+
+  if (error) throw error;
+  return count || 0;
+}
+
+/**
+ * Mark transactions as reviewed. Only clears the flag; the database never lets
+ * an update set it again.
+ * @param {string[]} ids
+ * @returns {Promise<Object[]>} the updated rows, with category/account joins
+ */
+export async function markTransactionsReviewed(ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+  // The ids travel in the URL, so a long list is sent in parts.
+  const CHUNK_SIZE = 100;
+  const updated = [];
+  for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+    const { data, error } = await db
+      .from("transactions")
+      .update({ needs_review: false })
+      .in("id", ids.slice(i, i + CHUNK_SIZE))
+      .is("deleted_at", null)
+      .select("*, categories(id, name, color, type), accounts(id, name, type)");
+    if (error) throw error;
+    updated.push(...(data || []));
+  }
+  return updated;
 }
 
 /**

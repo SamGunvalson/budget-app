@@ -1,0 +1,20 @@
+Delivered-To: user@example.com
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@invoicecloud.net header.s=s1 header.b=AAAAAAAA;
+       spf=pass (google.com: domain of bounce-0@invoicecloud.net designates 192.0.2.30 as permitted sender) smtp.mailfrom="bounce+abc123.000000-user=example.com@invoicecloud.net";
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=invoicecloud.net
+Message-ID: <synthetic-bill-invoicecloud.net@example.invalid>
+From: "City of Example, MN" <no-reply@invoicecloud.net>
+To: user@example.com
+Date: Fri, 2 Jan 2026 12:00:00 +0000
+Subject: City of Example, MN Invoice# 20260101-UB-00001-00001 Notification
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><body><table><tr><td>You have a new invoice from City of Example, MN!</td></tr></table>
+<p>Your payment will automatically be made on 1/21/2026.</p>
+<table><tr><td><img src="https://example.invalid/l.gif"></td><td><span>Account Number:</span></td></tr><tr><td></td><td><p>005678</p></td></tr></table>
+<table><tr><td><span>Invoice Number:</span></td></tr><tr><td><p>20260101-UB-00001-00001</p></td></tr></table>
+<table><tr><td><span>Invoice Due Date:</span></td></tr><tr><td><p>1/21/2026</p></td></tr></table>
+<table><tr><td><span>Balance Due:</span></td></tr><tr><td><p>$67.89</p></td></tr></table>
+</body></html>

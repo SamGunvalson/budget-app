@@ -395,23 +395,180 @@ export function detectTransferPairs(validRows, categories) {
   return pairs;
 }
 
+// A card alert carries the purchase date; the bank's CSV may carry the posting
+// date, so the same purchase can be a few days apart.
+const EMAIL_MATCH_DAYS = 3;
+const DAY_MS = 86_400_000;
+
+/** YYYY-MM-DD → whole day number, independent of time zone and DST. */
+function dayNumber(dateStr) {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  return Date.UTC(year, month - 1, day) / DAY_MS;
+}
+
+function shiftDate(dateStr, days) {
+  return new Date((dayNumber(dateStr) + days) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function merchantWords(tx) {
+  const text = `${tx.payee || ""} ${tx.description || ""}`.toLowerCase();
+  return new Set(text.match(/[a-z]{4,}/g) || []);
+}
+
 /**
- * Check for potential duplicate transactions (same date + similar amount).
+ * Pair CSV rows with transactions created from card-alert emails: same
+ * account, amount and direction, within EMAIL_MATCH_DAYS. Each emailed
+ * transaction covers at most one CSV row, so when two equal purchases
+ * have one alert between them, the second is still imported.
+ *
+ * The strongest evidence claims first: shared merchant word and same date,
+ * then shared merchant word, then same date, then anything in the window. The
+ * last group shares only the amount, so it is marked uncertain: it may well be
+ * a different purchase.
+ *
+ * Repeated purchases at one merchant can compete for the same transactions, so
+ * a same-merchant match moves to another same-merchant transaction in the
+ * window when that lets one more row be matched.
+ *
+ * @returns {Map<object, { tx: object, uncertain: boolean }>} CSV row → emailed transaction
+ */
+function matchEmailedTransactions(rows, emailed) {
+  const byDate = (a, b) =>
+    a.transaction_date.localeCompare(b.transaction_date);
+  const keyOf = (tx) => `${tx.account_id}|${tx.amount}|${Boolean(tx.is_income)}`;
+  const emailedByKey = new Map();
+  for (const candidate of [...emailed].sort(byDate)) {
+    const entry = {
+      tx: candidate,
+      day: dayNumber(candidate.transaction_date),
+      words: merchantWords(candidate),
+    };
+    const key = keyOf(candidate);
+    if (emailedByKey.has(key)) emailedByKey.get(key).push(entry);
+    else emailedByKey.set(key, [entry]);
+  }
+
+  const matches = new Map(); // row → { entry, uncertain }
+  const claimedBy = new Map(); // entry → item in `pending`
+  const sharesWord = (item, entry) =>
+    [...item.words].some((word) => entry.words.has(word));
+  const claim = (item, entry, uncertain) => {
+    matches.set(item.row, { entry, uncertain });
+    claimedBy.set(entry, item);
+  };
+
+  // Claim a same-merchant transaction for `item`, moving earlier same-merchant
+  // matches along if needed (an augmenting path).
+  const claimSameMerchant = (item, tried = new Set()) => {
+    const candidates = emailedByKey
+      .get(keyOf(item.row))
+      .filter(
+        (entry) =>
+          !tried.has(entry) &&
+          Math.abs(entry.day - item.day) <= EMAIL_MATCH_DAYS &&
+          sharesWord(item, entry),
+      );
+    const free = candidates.find((entry) => !claimedBy.has(entry));
+    if (free) {
+      claim(item, free, false);
+      return true;
+    }
+    for (const entry of candidates) {
+      if (tried.has(entry)) continue;
+      tried.add(entry);
+      if (claimSameMerchant(claimedBy.get(entry), tried)) {
+        claim(item, entry, false);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const pending = rows
+    .filter((row) => emailedByKey.has(keyOf(row)))
+    .sort(byDate)
+    .map((row) => ({
+      row,
+      day: dayNumber(row.transaction_date),
+      words: merchantWords(row),
+    }));
+
+  const passes = [
+    { sameMerchant: true, maxDays: 0 },
+    { sameMerchant: true, maxDays: EMAIL_MATCH_DAYS },
+    { sameMerchant: false, maxDays: 0 },
+    { sameMerchant: false, maxDays: EMAIL_MATCH_DAYS },
+  ];
+  for (const { sameMerchant, maxDays } of passes) {
+    for (const item of pending) {
+      const { row, day } = item;
+      if (matches.has(row)) continue;
+      if (sameMerchant && maxDays === EMAIL_MATCH_DAYS) {
+        claimSameMerchant(item);
+        continue;
+      }
+      // Both sides are in date order, so taking the earliest candidate leaves
+      // later ones free for later rows.
+      const match = emailedByKey.get(keyOf(row)).find(
+        (entry) =>
+          !claimedBy.has(entry) &&
+          Math.abs(entry.day - day) <= maxDays &&
+          (!sameMerchant || sharesWord(item, entry)),
+      );
+      if (match) claim(item, match, !sameMerchant && match.day !== day);
+    }
+  }
+  return new Map(
+    [...matches].map(([row, { entry, uncertain }]) => [row, { tx: entry.tx, uncertain }]),
+  );
+}
+
+/** Ids of the transactions that card alerts in this date range point to. */
+async function fetchAlertLinkedIds(minDate, maxDate) {
+  const PAGE_SIZE = 1000;
+  const ids = new Set();
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await db
+      .from("email_ingest_log")
+      .select("transaction_id")
+      .gte("transaction_date", minDate)
+      .lte("transaction_date", maxDate)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(
+        `Could not check for duplicates: ${error.message || "query failed"}`,
+      );
+    }
+    for (const row of data) {
+      if (row.transaction_id) ids.add(row.transaction_id);
+    }
+    if (data.length < PAGE_SIZE) return ids;
+  }
+}
+
+/**
+ * Check for potential duplicate transactions: an existing transaction with the
+ * same date and amount, or one created from a card-alert email for the same
+ * purchase (see matchEmailedTransactions).
  *
  * @param {object[]} transactions - Transactions to check
- * @param {{ month?: number, year?: number }} dateRange - Optional range filter
- * @returns {Promise<object[]>} Array of { rowIndex, existingTransaction } for possible dupes
+ * @returns {Promise<object[]>} Array of { rowIndex, existingTransaction, fromEmail, uncertain }
+ *   for possible dupes, in the order of `transactions`. `uncertain` matches
+ *   agree only on account and amount and are imported unless the user opts out.
  * @throws {Error} if existing transactions cannot be read — callers must not
  *   treat a failed check as "no duplicates".
  */
 export async function checkDuplicates(transactions) {
-  if (!transactions.length) return [];
+  const dated = transactions.filter((t) => t.transaction_date);
+  if (!dated.length) return [];
 
   // Get date range from the transactions to narrow the DB query
-  const dates = transactions.map((t) => t.transaction_date).filter(Boolean);
-  if (!dates.length) return [];
-  const minDate = dates.sort()[0];
-  const maxDate = dates.sort().reverse()[0];
+  const dates = dated.map((t) => t.transaction_date).sort();
+  const minDate = shiftDate(dates[0], -EMAIL_MATCH_DAYS);
+  const maxDate = shiftDate(dates[dates.length - 1], EMAIL_MATCH_DAYS);
 
   // Paginate to avoid PostgREST's 1000-row max-rows limit.
   const PAGE_SIZE = 1000;
@@ -422,13 +579,21 @@ export async function checkDuplicates(transactions) {
   while (hasMore) {
     const { data, error } = await db
       .from("transactions")
-      .select("id, amount, transaction_date, description")
+      .select(
+        "id, amount, transaction_date, description, payee, account_id, is_income, source_ref, recurring_template_id",
+      )
       .is("deleted_at", null)
       .gte("transaction_date", minDate)
       .lte("transaction_date", maxDate)
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) {
+      if (error.code === "42703") {
+        // undefined_column: the app was updated before its database.
+        throw new Error(
+          "Could not check for duplicates: this server's database needs the email alert upgrade (sql_scripts/migrations/email_alert_ingest.sql). Nothing was imported.",
+        );
+      }
       throw new Error(
         `Could not check for duplicates: ${error.message || "query failed"}`,
       );
@@ -443,16 +608,48 @@ export async function checkDuplicates(transactions) {
 
   if (!existing.length) return [];
 
+  // An alert matched to a recurring transaction leaves no source_ref on it.
+  const linked = existing.some((e) => e.recurring_template_id && !e.source_ref)
+    ? await fetchAlertLinkedIds(minDate, maxDate)
+    : new Set();
+  const isEmailed = (tx) =>
+    Boolean(tx.source_ref?.startsWith("email:")) || linked.has(tx.id);
+  const sameDateAndAmount = (e, tx) =>
+    e.transaction_date === tx.transaction_date && e.amount === tx.amount;
+
+  // A row already in the same account from an earlier import or manual entry
+  // must not use up an emailed transaction that belongs to another row.
+  const others = existing.filter((e) => !isEmailed(e));
+  const unexplained = dated.filter(
+    (tx) =>
+      !others.some(
+        (e) => sameDateAndAmount(e, tx) && e.account_id === tx.account_id,
+      ),
+  );
+  const emailMatches = matchEmailedTransactions(
+    unexplained,
+    existing.filter(isEmailed),
+  );
+  const claimed = new Set(
+    [...emailMatches.values()].filter((m) => !m.uncertain).map((m) => m.tx),
+  );
+  const unclaimed = existing.filter((e) => !claimed.has(e));
+
   const duplicates = [];
   transactions.forEach((tx) => {
-    const match = existing.find(
-      (e) =>
-        e.transaction_date === tx.transaction_date && e.amount === tx.amount,
-    );
+    const emailed = emailMatches.get(tx);
+    // A same-date match is better evidence than an uncertain emailed one.
+    const sameDate =
+      !emailed || emailed.uncertain
+        ? unclaimed.find((e) => sameDateAndAmount(e, tx))
+        : undefined;
+    const match = sameDate || emailed?.tx;
     if (match) {
       duplicates.push({
         rowIndex: tx._rowIndex,
         existingTransaction: match,
+        fromEmail: isEmailed(match),
+        uncertain: !sameDate && emailed.uncertain,
       });
     }
   });
@@ -498,6 +695,25 @@ export function groupDuplicatesForReview(
     });
   }
   return groups;
+}
+
+/**
+ * Groups to import unless the user unticks them: those whose every duplicate
+ * is uncertain, so a real purchase is not dropped on a matching amount alone.
+ *
+ * @param {{ key: number, rows: object[] }[]} groups - groupDuplicatesForReview() result
+ * @param {object[]} duplicates - checkDuplicates() result
+ * @returns {Set<number>} group keys
+ */
+export function defaultIncludedGroups(groups, duplicates) {
+  const certain = new Set(
+    duplicates.filter((d) => !d.uncertain).map((d) => d.rowIndex),
+  );
+  return new Set(
+    groups
+      .filter((group) => !group.rows.some((tx) => certain.has(tx._rowIndex)))
+      .map((group) => group.key),
+  );
 }
 
 /**

@@ -9,6 +9,8 @@ services:
       POSTGRES_DB: postgres
       AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD:?Set AUTHENTICATOR_PASSWORD}
       AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:?Set AUTH_ADMIN_PASSWORD}
+      # Optional; fresh volumes only. Lets the email ingest service log in.
+      EMAIL_INGEST_PASSWORD: ${EMAIL_INGEST_PASSWORD:-}
     volumes:
       - budget-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -59,5 +61,25 @@ services:
       retries: 3
       start_period: 10s
 
+  # Optional: import credit-card alert emails from one Gmail label.
+  # Off unless enabled with COMPOSE_PROFILES=email-ingest; see server/ingest/README.md.
+  ingest:
+    image: thewarguy/budget-app-ingest:${BUDGET_IMAGE_TAG:-latest}
+    profiles: ["email-ingest"]
+    environment:
+      DATABASE_URL: postgres://email_ingest:${EMAIL_INGEST_PASSWORD:-}@db:5432/postgres
+      INGEST_USER_ID: ${INGEST_USER_ID:-}
+      GMAIL_LABEL: ${GMAIL_LABEL:-budget-alerts}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      POLL_INTERVAL_SECONDS: ${INGEST_POLL_SECONDS:-60}
+    volumes:
+      - budget-ingest-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   budget-db-data:
+  budget-ingest-data:

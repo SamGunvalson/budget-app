@@ -21,7 +21,7 @@ async function loadRecurring({ queries = [], rpcs = [], skipped = [], overrides 
           return Promise.resolve(queries.shift()).then(resolve, reject);
         },
       };
-      for (const method of ["select", "insert", "update", "eq", "in", "is", "not", "gt", "lte", "limit", "ilike", "order", "single", "maybeSingle", "gte", "neq"]) {
+      for (const method of ["select", "insert", "update", "eq", "in", "is", "not", "gt", "lte", "limit", "ilike", "order", "single", "maybeSingle", "gte", "neq", "or"]) {
         query[method] = (...args) => {
           call.steps.push({ method, args });
           return query;
@@ -68,42 +68,50 @@ test("family refresh clears inactive children, resets markers, and then regenera
     queries: [
       { data: { id: "child", group_id: "parent" }, error: null },
       { data: [{ id: "child" }, { id: "inactive-child" }], error: null },
+      { data: [{ id: "t1" }, { id: "t2" }, { id: "t3" }], error: null },
       { error: null },
       { data: [], error: null },
       { data: [], error: null },
     ],
-    rpcs: [{ data: 3, error: null }],
+    // The second RPC fails as on a server without email import; the refresh still succeeds.
+    rpcs: [{ data: 3, error: null }, { error: { code: "PGRST202", message: "not found" } }],
   });
   assert.deepEqual(await recurring.refreshRecurringTemplateFamily("child"), {
     cleaned: 3, generated: 0,
   });
   // Cleanup is scoped to the family and starts today (local), so today's
-  // stale projection is cleared too.
-  assert.deepEqual(calls[2], {
+  // stale projection is cleared too. A row whose scheduled date has passed but
+  // that was moved to an upcoming date is left out: generation can't recreate it.
+  const today = format(startOfDay(new Date()), "yyyy-MM-dd");
+  assert.deepEqual(calls[2].steps.find((step) => step.method === "or").args, [
+    `recurring_occurrence_date.is.null,recurring_occurrence_date.gte.${today}`,
+  ]);
+  assert.deepEqual(calls[3], {
     name: "soft_delete_recurring_projections",
     args: {
       p_template_ids: ["parent", "child", "inactive-child"],
-      p_transaction_ids: null,
-      p_from_date: format(startOfDay(new Date()), "yyyy-MM-dd"),
+      p_transaction_ids: ["t1", "t2", "t3"],
+      p_from_date: today,
     },
   });
-  assert.equal(calls[3].table, "recurring_templates");
-  assert.deepEqual(calls[3].steps[0], {
+  assert.equal(calls[4].table, "recurring_templates");
+  assert.deepEqual(calls[4].steps[0], {
     method: "update", args: [{ projected_through: null }],
   });
-  assert.equal(calls[4].table, "recurring_templates");
-  assert.equal(calls[5].table, "transactions");
+  assert.equal(calls[5].table, "recurring_templates");
+  assert.equal(calls[6].table, "transactions");
+  assert.equal(calls.at(-1).name, "retry_email_alerts");
   assert.ok(!calls[1].steps.some((step) => step.method === "eq" && step.args[0] === "is_active"));
 });
 
 test("failed cleanup propagates the database error without resetting or regenerating", async () => {
   const error = { code: "42501", message: "denied" };
   const { recurring, calls } = await loadRecurring({
-    queries: [{ data: null, error: null }],
+    queries: [{ data: null, error: null }, { data: [{ id: "t1" }], error: null }],
     rpcs: [{ error }],
   });
   await assert.rejects(recurring.refreshRecurringTemplateFamily("missing"), (err) => err === error);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });
 
 test("orphan cleanup deletes only invalid occurrence IDs with a strictly future cutoff", async () => {
@@ -115,6 +123,8 @@ test("orphan cleanup deletes only invalid occurrence IDs with a strictly future 
       }], error: null },
       { data: [
         { id: "valid", recurring_template_id: "template", transaction_date: "2026-11-10", recurring_occurrence_date: "2026-11-04" },
+        // Scheduled in the past, then moved to a bill's due date.
+        { id: "moved", recurring_template_id: "template", transaction_date: "2026-11-12", recurring_occurrence_date: "2026-11-01" },
         { id: "orphan", recurring_template_id: "template", transaction_date: "2026-11-05", recurring_occurrence_date: null },
       ], error: null },
     ],

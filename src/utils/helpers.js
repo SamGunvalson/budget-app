@@ -47,6 +47,11 @@ function scrambleDollars(dollars) {
   return scrambleCents(Math.round(dollars * 100)) / 100;
 }
 
+/** Hide a card's last four digits in safe mode. */
+export function maskCardLast4(last4) {
+  return _safeModeEnabled && last4 ? "••••" : last4;
+}
+
 /**
  * Mask an account / entity name → "Account A", "Account B", etc.
  * Returns the original name when safe mode is off.

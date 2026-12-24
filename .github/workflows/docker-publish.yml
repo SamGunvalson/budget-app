@@ -57,11 +57,31 @@ jobs:
       - run: npm test
         working-directory: server/auth
 
+  ingest-tests:
+    name: Ingest Service Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: server/ingest/package-lock.json
+
+      - run: npm ci
+        working-directory: server/ingest
+      - name: Audit ingest dependencies (high + critical only)
+        run: npx --yes audit-ci@7.1.0 --config ../../audit-ci.jsonc
+        working-directory: server/ingest
+      - run: npm test
+        working-directory: server/ingest
+
   # ── 2. Build & push ────────────────────────────────────────────────────────
   selfhost-smoke:
     name: Self-hosted Deployment Smoke Test
     runs-on: ubuntu-latest
-    needs: [audit, auth-tests]
+    needs: [audit, auth-tests, ingest-tests]
     permissions:
       contents: read
     steps:
@@ -81,7 +101,7 @@ jobs:
   release:
     name: Prepare Release Version
     runs-on: ubuntu-latest
-    needs: [audit, auth-tests, selfhost-smoke]
+    needs: [audit, auth-tests, ingest-tests, selfhost-smoke]
     permissions:
       contents: write   # required to create the version tag
     outputs:
@@ -116,6 +136,8 @@ jobs:
             context: ./server/auth
           - image: budget-app-db
             context: ./sql_scripts
+          - image: budget-app-ingest
+            context: ./server/ingest
     permissions:
       contents: read
 
