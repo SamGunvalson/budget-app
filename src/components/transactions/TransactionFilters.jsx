@@ -1,10 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
 import { categoryLabel } from '../../utils/categoryArchive';
-import { getMonthName, maskAccountName } from '../../utils/helpers';
-import useAvailableYears from '../../hooks/useAvailableYears';
+import { maskAccountName } from '../../utils/helpers';
+import PeriodStepper from './PeriodStepper';
 import useSessionState from '../../hooks/useSessionState';
 import { filtersWithSearchText } from '../../utils/transactionFormRules';
+import { fromMonthIndex } from '../../utils/periodWindow';
 import { yearOptionsWithSelected } from '../../utils/reportRules';
+import useLayoutMode from '../../hooks/useLayoutMode';
+import { buttonClasses } from '../../utils/buttonClasses';
+
+const VIEW_MODES = [
+  { value: 'timeline', label: 'Timeline' },
+  { value: 'monthly', label: 'Month' },
+  { value: 'yearly', label: 'Year' },
+];
 
 const TYPE_OPTIONS = [
   { label: 'All', value: 'all' },
@@ -27,11 +36,17 @@ const STATUS_OPTIONS = [
  *  - categories: Array of category objects
  *  - filters: { searchText, categoryId, type, amountExact, dateStart, dateEnd }
  *  - onFiltersChange(filters): update filter state
- *  - viewMode: 'monthly' | 'yearly'
- *  - month, year: current period selection
- *  - onMonthChange(month), onYearChange(year): period selectors
- *  - onViewModeChange(mode): toggle monthly/yearly
- *  - resultCount: number of filtered results to display
+ *  - viewMode: 'timeline' | 'monthly' | 'yearly'; onViewModeChange(mode)
+ *  - monthIndex: selected month (see utils/periodWindow)
+ *  - years: years that can hold transactions
+ *  - onPeriodChange(monthIndex), onToday(): period navigation
+ *  - dateRangeActive: a date range is set, so it replaces the period
+ *  - scopeLabel: the period the results cover
+ *  - resultCount: number of filtered results to display, or null while the list is not shown
+ *  - unavailable: the list failed to load, so there is no count to wait for
+ *
+ * Renders sibling elements, not one wrapper: in mobile layout the period row
+ * is sticky and needs the page content as its containing block.
  */
 export default function TransactionFilters({
   categories,
@@ -39,12 +54,15 @@ export default function TransactionFilters({
   filters,
   onFiltersChange,
   viewMode,
-  month,
-  year,
-  onMonthChange,
-  onYearChange,
   onViewModeChange,
+  monthIndex,
+  years: availableYears,
+  onPeriodChange,
+  onToday,
+  dateRangeActive,
+  scopeLabel,
   resultCount,
+  unavailable = false,
 }) {
   const [localSearch, setLocalSearch] = useState(filters.searchText || '');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -70,9 +88,37 @@ export default function TransactionFilters({
     return () => clearTimeout(debounceRef.current);
   }, [localSearch]);
 
-  const { years: availableYears } = useAvailableYears();
-  // Keep the selected year among the options so the select never shows a different one.
-  const years = yearOptionsWithSelected(availableYears, year);
+  const isMobile = useLayoutMode() === 'mobile';
+  // Keep the selected year among the options; the arrows can move past them.
+  const years = yearOptionsWithSelected(availableYears, fromMonthIndex(monthIndex).year);
+  const panelRef = useRef(null);
+
+  const toggleFilters = () => {
+    setFiltersOpen((v) => !v);
+    // The button can be pressed from far down the page when the row is sticky.
+    if (!filtersOpen) requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest' }));
+  };
+
+  const periodControl = dateRangeActive ? (
+    <div className="flex min-h-10 items-center gap-3">
+      <span className="text-sm font-semibold text-stone-900 dark:text-stone-100">Date range</span>
+      <button
+        type="button"
+        onClick={() => onFiltersChange({ ...filters, dateStart: '', dateEnd: '' })}
+        className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+      >
+        Clear dates
+      </button>
+    </div>
+  ) : (
+    <PeriodStepper
+      unit={viewMode === 'yearly' ? 'year' : 'month'}
+      monthIndex={monthIndex}
+      years={years}
+      onChange={onPeriodChange}
+      onToday={onToday}
+    />
+  );
 
   const hasActiveFilters = filters.searchText || filters.categoryId || filters.accountId || filters.type !== 'all' || filters.statusFilter !== 'all' || filters.amountExact || filters.dateStart || filters.dateEnd;
 
@@ -82,62 +128,34 @@ export default function TransactionFilters({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Row 1: View mode tabs + period selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Monthly / Yearly toggle */}
-        <div className="inline-flex rounded-xl border border-stone-200 bg-stone-50/50 p-1 dark:border-stone-700 dark:bg-stone-700/50">
-          <button
-            type="button"
-            onClick={() => onViewModeChange('monthly')}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
-              viewMode === 'monthly'
-                ? 'bg-stone-900 text-stone-50 shadow-sm dark:bg-stone-100 dark:text-stone-900'
-                : 'text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
-            }`}
-          >
-            Monthly
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange('yearly')}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
-              viewMode === 'yearly'
-                ? 'bg-stone-900 text-stone-50 shadow-sm dark:bg-stone-100 dark:text-stone-900'
-                : 'text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
-            }`}
-          >
-            Yearly
-          </button>
+    <>
+      {/* Row 1: View mode tabs + period + Filters toggle */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="View" className="inline-flex rounded-xl border border-stone-200 bg-stone-50/50 p-1 dark:border-stone-700 dark:bg-stone-700/50">
+          {VIEW_MODES.map((mode) => (
+            <button
+              key={mode.value}
+              type="button"
+              aria-pressed={viewMode === mode.value}
+              onClick={() => onViewModeChange(mode.value)}
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all mobile:px-3 ${
+                viewMode === mode.value
+                  ? 'bg-stone-900 text-stone-50 shadow-sm dark:bg-stone-100 dark:text-stone-900'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
+              }`}
+            >
+              {mode.label}
+            </button>
+          ))}
         </div>
 
-        {/* Period selectors + Filters toggle */}
         <div className="flex items-center gap-2">
-          {viewMode === 'monthly' && (
-            <select
-              value={month}
-              onChange={(e) => onMonthChange(Number(e.target.value))}
-              className="rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 text-sm font-medium text-stone-900 transition-colors focus:border-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-700/50 dark:text-stone-100 dark:focus:bg-stone-700"
-            >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                <option key={m} value={m}>{getMonthName(m)}</option>
-              ))}
-            </select>
-          )}
-          <select
-            value={year}
-            onChange={(e) => onYearChange(Number(e.target.value))}
-            className="rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 text-sm font-medium text-stone-900 transition-colors focus:border-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-700/50 dark:text-stone-100 dark:focus:bg-stone-700"
-          >
-            {years.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-
+          {!isMobile && periodControl}
           {/* Filters toggle */}
           <button
             type="button"
-            onClick={() => setFiltersOpen((v) => !v)}
+            onClick={toggleFilters}
+            aria-expanded={filtersOpen}
             className={`relative flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 ${
               filtersOpen
                 ? 'border-amber-300 bg-amber-500 text-stone-950 shadow-md shadow-amber-200/50 dark:shadow-none'
@@ -158,8 +176,17 @@ export default function TransactionFilters({
         </div>
       </div>
 
-      {/* Rows 2-4: Collapsible filter panel */}
-      {filtersOpen && <div className="animate-fade-in space-y-4">
+      {isMobile && (
+        <div
+          data-period-bar
+          className="sticky top-[var(--top-bar-height,3.75rem)] z-20 -mx-4 mb-3 border-b border-stone-200/60 bg-paper px-4 py-2 sm:-mx-6 sm:px-6 dark:border-stone-700"
+        >
+          {periodControl}
+        </div>
+      )}
+
+      {/* Rows 2-3: Collapsible filter panel */}
+      {filtersOpen && <div ref={panelRef} className="mb-4 animate-fade-in space-y-4 mobile:scroll-mt-32">
       {/* Row 2: Search + quick filters */}
       <div className="flex flex-wrap items-center gap-3">
         {/* Text search */}
@@ -299,11 +326,14 @@ export default function TransactionFilters({
         </div>
       )}
 
-      {/* Active filter count + clear */}
+      </div>}
+
+      {/* Active filter count + clear. Shown with the panel closed too, so a
+          short list is never mistaken for the whole period. */}
       {hasActiveFilters && (
-        <div className="flex items-center gap-3">
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
-            {resultCount} result{resultCount !== 1 ? 's' : ''}
+            {unavailable ? 'No results available' : resultCount == null ? 'Searching' : `${resultCount} result${resultCount !== 1 ? 's' : ''}`} in {scopeLabel}
           </span>
           <button
             type="button"
@@ -314,7 +344,6 @@ export default function TransactionFilters({
           </button>
         </div>
       )}
-      </div>}
-    </div>
+    </>
   );
 }

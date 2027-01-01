@@ -288,8 +288,9 @@ Any page or component with a month or year selector **must** use the shared `Mon
 
 **How it works:**
 
-- `MonthYearProvider` (wraps the app in `main.jsx`) stores `month` and `year` in React state backed by `sessionStorage`.
-- The selection survives navigation between pages and resets when the browser tab is closed.
+- `MonthYearProvider` (wraps the app in `main.jsx`) stores `month` and `year` in React state, in memory only.
+- The selection survives navigation between pages. Launching or reloading the app starts on the current month.
+- `resetIfNewMonth()` moves to the current month when the calendar has rolled over since the selection was made. Only `TransactionsPage` calls it, so an open budget never changes month by itself.
 
 **Usage:**
 
@@ -302,10 +303,6 @@ export default function MyPage() {
   // Pass to MonthYearSelector
   <MonthYearSelector month={month} year={year} onChange={(m, y) => setMonthYear(m, y)} />
 
-  // Or for separate month/year callbacks (e.g. TransactionFilters)
-  onMonthChange={(m) => setMonthYear(m, year)}
-  onYearChange={(y) => setMonthYear(month, y)}
-
   // For year-only selectors (e.g. annual tables)
   onChange={(e) => { const ny = Number(e.target.value); setYear(ny); setMonthYear(month, ny); }}
 }
@@ -314,7 +311,7 @@ export default function MyPage() {
 **Rules:**
 
 1. Never call `getCurrentMonthYear()` directly in a page/component to initialize month/year state — use `useMonthYear()` instead.
-2. Always call `setMonthYear(m, y)` when the user changes the period so the context and `sessionStorage` stay in sync.
+2. Always call `setMonthYear(m, y)` when the user changes the period so every page shows the same period.
 3. Components that accept month/year as props from a parent (e.g. `AnnualActualsTable` embedded in `ReportsPage`) should fall back to the context value when no prop is provided.
 
 **Files following this pattern:** `ReportsPage`, `TransactionsPage`, `BudgetForm`, `AnnualActualsTable`, `AnnualBudgetTable`.
@@ -353,7 +350,7 @@ an open modal. Pages made of independent settings cards (Settings) use
 `secondary` for every card action. If two actions compete for gold, the less
 common one becomes `secondary`.
 
-**Segmented controls** (Monthly / Yearly, Overview / Cashflow, 1Y / 3Y, filter
+**Segmented controls** (Timeline / Month / Year, Overview / Cashflow, 1Y / 3Y, filter
 chips): the selected segment is **ink**, not gold:
 `bg-stone-900 text-stone-50 shadow-sm dark:bg-stone-100 dark:text-stone-900`.
 Unselected segments use `text-stone-500 hover:text-stone-700`. Use the shared
@@ -571,6 +568,19 @@ rows** when the list is narrower than 900px:
   tapped, or any row is selected. Desktop always shows them.
 - **Scrolling:** in mobile layout the list scrolls with the page (window
   virtualizer). There is no nested scroll box under the tab bar.
+- **Timeline (default view):** opens on last, this and next month, at today.
+  Each month has a serif heading. Older months load as the user scrolls;
+  newer months, and older ones while a filter or another sort is active, load
+  from a **Show <month>** button. Rows added above must not move the visible
+  rows. A month that fails to load gets its own **Try again** row. Row rules
+  live in `src/utils/periodWindow.js`.
+- **Period row:** `PeriodStepper` (arrows, month or year picker, Today) in all
+  three views. In mobile layout it sticks below the top bar
+  (`--top-bar-height`, set by `TopBar`). Arrows, picker and Today change the
+  shared month; scrolling the timeline only changes the label.
+- **Date range:** setting one loads everything it covers (also beyond the
+  picker's years) and replaces the period until it is cleared. Active filters always show the result count and
+  the period searched.
 - **Status switch:** "All / Pending (n)" above the filters (`?status=pending`),
   with the selected segment in ink.
 

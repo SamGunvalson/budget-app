@@ -324,13 +324,21 @@ export function applyReviewRule(existing, fields) {
  * server fetch is awaited so the first paint has data.
  */
 export async function getTransactionsOffline(filters = {}) {
-  return swrRead({
-    key: `transactions:${filters.month ?? ""}-${filters.year ?? ""}-${filters.status ?? ""}${filters.needsReview ? "-review" : ""}`,
+  const isRange = Boolean(filters.dateFrom || filters.dateTo);
+  const rangeKey = isRange ? `-${filters.dateFrom ?? ""}..${filters.dateTo ?? ""}` : "";
+  const rows = await swrRead({
+    key: `transactions:${filters.month ?? ""}-${filters.year ?? ""}-${filters.status ?? ""}${filters.needsReview ? "-review" : ""}${rangeKey}`,
     table: "transactions",
     readCache: () => readTransactionsFromCache(filters),
     fetchFresh: () => _getTransactions(filters),
     writeCache: (rows, meta) => cacheTransactions(rows, filters, meta),
+    // The mirror may hold only some months of a date range, which would look
+    // like a complete answer. So a range always waits for the backend: if that
+    // rejects the request the read fails; if unreachable, the mirror is used.
+    ...(isRange ? { isEmpty: () => true } : {}),
   });
+  // Read back through the mirror to include rows that have not synced yet.
+  return isRange && rows ? readTransactionsFromCache(filters) : rows;
 }
 
 async function readTransactionsFromCache(filters = {}) {
@@ -346,6 +354,8 @@ async function readTransactionsFromCache(filters = {}) {
       (r) => r.transaction_date >= startDate && r.transaction_date < endDate,
     );
   }
+  if (filters.dateFrom) rows = rows.filter((r) => r.transaction_date >= filters.dateFrom);
+  if (filters.dateTo) rows = rows.filter((r) => r.transaction_date <= filters.dateTo);
   if (filters.status && filters.status !== "all") {
     rows = rows.filter((r) => r.status === filters.status);
   }
@@ -390,6 +400,8 @@ function matchesTransactionScope(tx, filters = {}) {
     const endDate = `${filters.year + 1}-01-01`;
     if (!inDateRange(tx.transaction_date, startDate, endDate)) return false;
   }
+  if (filters.dateFrom && tx.transaction_date < filters.dateFrom) return false;
+  if (filters.dateTo && tx.transaction_date > filters.dateTo) return false;
 
   if (
     filters.status &&

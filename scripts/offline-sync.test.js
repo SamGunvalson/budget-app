@@ -2135,6 +2135,42 @@ test("OFF-10: a stale revalidation does not overwrite a row edited after it star
   assert.equal((await db.transactions.get("t1")).amount, 250);
 });
 
+test("a date-range read covers only its dates and never passes off a partial mirror as complete", async () => {
+  setOnline(true);
+  const requests = [];
+  let respond = () => [];
+  const { offlineAware, db } = await loadOfflineAware({
+    realCache: true,
+    services: {
+      "./transactions": { getTransactions: async (filters) => { requests.push(filters); return respond(); } },
+    },
+  });
+  const row = (id, transaction_date) => ({ id, transaction_date, amount: 100, status: "posted", deleted_at: null });
+  const ids = (rows) => rows.map((r) => r.id).sort();
+  await db.transactions.bulkPut([
+    row("before", "2026-12-31"), row("cached", "2027-01-01"), row("far", "2031-06-01"),
+    { ...row("unsynced", "2027-02-01"), _offline: 1 },
+  ]);
+  const bounded = { dateFrom: "2027-01-01", dateTo: "2027-12-31" };
+  const open = { dateFrom: "2027-01-01", dateTo: null };
+
+  // Rejected by the backend: an error, not the part that happens to be cached.
+  respond = () => { throw Object.assign(new Error("boom"), { status: 500 }); };
+  await assert.rejects(offlineAware.getTransactionsOffline(bounded), /boom/);
+
+  // Unreachable: the mirror, limited to the dates.
+  respond = () => { throw new TypeError("Failed to fetch"); };
+  assert.deepEqual(ids(await offlineAware.getTransactionsOffline(bounded)), ["cached", "unsynced"]);
+  assert.deepEqual(ids(await offlineAware.getTransactionsOffline(open)), ["cached", "far", "unsynced"]);
+
+  // Answered: complete at once, with unsynced rows. Only rows within the dates
+  // are reconciled against the response.
+  respond = () => [row("server", "2027-06-01")];
+  assert.deepEqual(ids(await offlineAware.getTransactionsOffline(bounded)), ["server", "unsynced"]);
+  assert.deepEqual(ids(await db.transactions.toArray()), ["before", "far", "server", "unsynced"]);
+  assert.deepEqual(requests, [bounded, bounded, open, bounded]);
+});
+
 test("OFF-10: rows untouched since the fetch started are still reconciled", async () => {
   const { offlineDb } = await loadOfflineDb();
   const before = Date.now();

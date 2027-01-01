@@ -2,7 +2,8 @@ import { useContext } from 'react';
 import { MonthYearContext } from '../contexts/monthYearContextValue';
 
 /**
- * Returns `{ month: number, year: number, setMonthYear: (m, y) => void }`.
+ * Returns `{ month: number, year: number, setMonthYear: (m, y) => void,
+ * resetIfNewMonth: () => { month, year } | null }`. See MonthYearContext.jsx.
  *
  * Must be used inside `<MonthYearProvider>`.
  */

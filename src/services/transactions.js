@@ -15,7 +15,7 @@ import { amountLockedAfterEdit } from "../utils/statementPayments";
  *   `needsReview: true` limits the list to rows awaiting review (email imports).
  * @returns {Promise<Array>} List of transaction objects (newest first)
  */
-export async function getTransactions({ month, year, status, needsReview } = {}) {
+export async function getTransactions({ month, year, status, needsReview, dateFrom, dateTo } = {}) {
   const PAGE_SIZE = 1000;
   let allData = [];
   let from = 0;
@@ -39,6 +39,9 @@ export async function getTransactions({ month, year, status, needsReview } = {})
         .gte("transaction_date", startDate)
         .lt("transaction_date", endDate);
     }
+    // Inclusive date bounds; either side may be open.
+    if (dateFrom) query = query.gte("transaction_date", dateFrom);
+    if (dateTo) query = query.lte("transaction_date", dateTo);
 
     // Status filter: omit or pass 'all' to get everything
     if (status && status !== "all") {

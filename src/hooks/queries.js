@@ -57,28 +57,51 @@ import {
 
 // ── Transactions ──────────────────────────────────────────────────────────
 
+/** Query key of `useTransactions(filters)`. */
+export const transactionListKey = ({ month, year, status, needsReview, dateFrom, dateTo } = {}) => [
+  "transactions",
+  "list",
+  {
+    month: month ?? null,
+    year: year ?? null,
+    status: status ?? null,
+    ...(needsReview ? { needsReview: true } : {}),
+    ...(dateFrom || dateTo ? { dateFrom: dateFrom ?? null, dateTo: dateTo ?? null } : {}),
+  },
+];
+
 /**
  * Transactions for a given month/year (or `viewMode === 'yearly'` via
  * `useTransactionsForYear`). Shape matches `services/transactions.js#getTransactions`
  * — array of rows joined with `categories` and `accounts`.
  */
 export function useTransactions(filters = {}, { enabled = true } = {}) {
-  const { month, year, status, needsReview } = filters;
   return useQuery({
-    queryKey: [
-      "transactions",
-      "list",
-      {
-        month: month ?? null,
-        year: year ?? null,
-        status: status ?? null,
-        ...(needsReview ? { needsReview: true } : {}),
-      },
-    ],
+    queryKey: transactionListKey(filters),
     queryFn: () => getTransactionsOffline(filters),
     enabled,
   });
 }
+
+/**
+ * Transactions for several months, one cached query per month (the same keys
+ * as `useTransactions({ month, year })`). `combine` must be a stable function.
+ */
+export function useTransactionsForMonths(months, { combine } = {}) {
+  return useQueries({
+    queries: months.map(({ month, year }) => ({
+      queryKey: transactionMonthKey(month, year),
+      queryFn: () => getTransactionsOffline({ month, year }),
+    })),
+    combine,
+  });
+}
+
+/** Query key of one month's transactions. */
+export const transactionMonthKey = (month, year) => transactionListKey({ month, year });
+
+/** Query key of one calendar year's transactions. */
+export const transactionYearKey = (year) => ["transactions", "year", year];
 
 /** Transactions for an entire calendar year. */
 export function useTransactionsForYear(year, { enabled = true } = {}) {
@@ -94,13 +117,14 @@ export function useTransactionsForYear(year, { enabled = true } = {}) {
  * same keys as `useTransactionsForYear`, so caches and invalidation are
  * shared). Returns the per-year query results in `years` order.
  */
-export function useTransactionsForYears(years, { enabled = true } = {}) {
+export function useTransactionsForYears(years, { enabled = true, combine } = {}) {
   return useQueries({
     queries: years.map((year) => ({
-      queryKey: ["transactions", "year", year],
+      queryKey: transactionYearKey(year),
       queryFn: () => getTransactionsForYearOffline({ year }),
       enabled: enabled && year != null,
     })),
+    combine,
   });
 }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { signOut, getCurrentUser } from '../../services/backend';
 import PAGE_REGISTRY from '../../constants/pages';
@@ -102,6 +102,18 @@ export default function TopBar() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const { pathname } = useLocation();
 
+  // Lets pages place sticky elements directly below this bar.
+  const navRef = useRef(null);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const publish = () =>
+      document.documentElement.style.setProperty('--top-bar-height', `${nav.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
+
   // Partnership + current user for split notifications
   const [partnership, setPartnership] = useState(null);
   const [partnerEmail, setPartnerEmail] = useState('');
@@ -150,7 +162,7 @@ export default function TopBar() {
   );
 
   return (
-    <nav className="safe-area-pt sticky top-0 z-30 border-b border-stone-200/60 bg-panel/85 backdrop-blur-md dark:border-stone-700">
+    <nav ref={navRef} className="safe-area-pt sticky top-0 z-30 border-b border-stone-200/60 bg-panel/85 backdrop-blur-md dark:border-stone-700">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         {/* Left: logo */}
         <div className="flex items-center gap-3">

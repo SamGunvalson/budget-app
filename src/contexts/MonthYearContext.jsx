@@ -1,47 +1,41 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { getCurrentMonthYear } from '../utils/helpers';
 import { MonthYearContext } from './monthYearContextValue';
 
-const STORAGE_KEY = 'selectedMonthYear';
-
 /**
- * Provides `month`, `year`, and `setMonthYear` to the entire app.
+ * Provides `month`, `year`, `setMonthYear` and `resetIfNewMonth` to the app.
  *
- * On mount the provider reads from sessionStorage so the selection
- * survives page navigation. Falls back to the current calendar month.
+ * The selection is shared by every page for the current visit. It is kept in
+ * memory only, so launching or reloading the app starts on the current month.
  */
 export function MonthYearProvider({ children }) {
-  const fallback = getCurrentMonthYear();
+  const [selected, setSelected] = useState(getCurrentMonthYear);
+  // The calendar month in which the selection was made.
+  const selectedDuringRef = useRef(getCurrentMonthYear());
 
-  const [month, setMonth] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).month;
-    } catch { /* ignore */ }
-    return fallback.month;
-  });
-
-  const [year, setYear] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).year;
-    } catch { /* ignore */ }
-    return fallback.year;
-  });
-
-  const setMonthYear = useCallback((m, y) => {
-    setMonth(m);
-    setYear(y);
-    try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ month: m, year: y }));
-    } catch (err) {
-      console.error('Failed to persist month/year to sessionStorage:', err);
-    }
+  const setMonthYear = useCallback((month, year) => {
+    selectedDuringRef.current = getCurrentMonthYear();
+    setSelected({ month, year });
   }, []);
 
-  return (
-    <MonthYearContext.Provider value={{ month, year, setMonthYear }}>
-      {children}
-    </MonthYearContext.Provider>
+  /**
+   * Move to the current month when the calendar has rolled over since the
+   * selection was made (e.g. an app left open since December).
+   * @returns {{ month: number, year: number } | null} the new month, or null if unchanged
+   */
+  const resetIfNewMonth = useCallback(() => {
+    const now = getCurrentMonthYear();
+    const then = selectedDuringRef.current;
+    if (now.month === then.month && now.year === then.year) return null;
+    selectedDuringRef.current = now;
+    setSelected(now);
+    return now;
+  }, []);
+
+  const value = useMemo(
+    () => ({ ...selected, setMonthYear, resetIfNewMonth }),
+    [selected, setMonthYear, resetIfNewMonth],
   );
+
+  return <MonthYearContext.Provider value={value}>{children}</MonthYearContext.Provider>;
 }

@@ -209,6 +209,19 @@ export function computeTemplateGroupNet(children) {
   return net;
 }
 
+/** Append one grouped item: its group header and expanded children, or a single row. */
+export function appendItemRows(rows, item, expandedGroups) {
+  if (item.type !== 'group') {
+    rows.push({ rowType: 'transaction', transaction: item.transaction });
+    return;
+  }
+  rows.push({ rowType: 'groupHeader', group: item });
+  if (!expandedGroups?.has(item.groupKey)) return;
+  for (const child of item.children) {
+    rows.push({ rowType: 'groupChild', transaction: child, groupKey: item.groupKey });
+  }
+}
+
 /** Build the visible ledger rows in sort order, including expanded groups and optional day headings. */
 export function transactionListRows(transactions, groupedItems, expandedGroups, groupByDate) {
   const items = groupedItems?.length ? groupedItems : transactions.map((transaction) => ({ type: 'transaction', transaction }));
@@ -220,16 +233,7 @@ export function transactionListRows(transactions, groupedItems, expandedGroups, 
       rows.push({ rowType: 'date', date });
       previousDate = date;
     }
-    if (item.type === 'group') {
-      rows.push({ rowType: 'groupHeader', group: item });
-      if (expandedGroups?.has(item.groupKey)) {
-        for (const child of item.children) {
-          rows.push({ rowType: 'groupChild', transaction: child, groupKey: item.groupKey });
-        }
-      }
-    } else {
-      rows.push({ rowType: 'transaction', transaction: item.transaction });
-    }
+    appendItemRows(rows, item, expandedGroups);
   }
   return rows;
 }
