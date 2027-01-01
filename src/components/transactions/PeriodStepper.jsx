@@ -94,7 +94,14 @@ export default function PeriodStepper({ unit, monthIndex, years, onChange, onTod
           }}
           className="inline-flex h-10 min-w-44 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-stone-900 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 mobile:min-w-0 mobile:flex-1 dark:text-stone-100 dark:hover:bg-stone-700"
         >
-          <span aria-live="polite">{unit === 'year' ? year : monthIndexLabel(monthIndex)}</span>
+          <span aria-live="polite" className="whitespace-nowrap">
+            {unit === 'year' ? year : (
+              <>
+                <span className="max-[430px]:hidden">{monthIndexLabel(monthIndex)}</span>
+                <span className="min-[430px]:hidden">{getMonthName(month).slice(0, 3)} {year}</span>
+              </>
+            )}
+          </span>
           <Chevron direction="down" />
         </button>
         <button type="button" className={ICON_BUTTON} aria-label={`Next ${unit}`} onClick={() => onChange(monthIndex + step)}>

@@ -4,6 +4,7 @@ import PAGE_REGISTRY from '../../constants/pages';
 import useLayoutMode from '../../hooks/useLayoutMode';
 import { usePageActionList } from '../../hooks/usePageActions';
 import { accentToneClasses } from '../../utils/buttonClasses';
+import { scrollToTop } from '../../utils/scrollToTop';
 
 const TAB_PAGES = PAGE_REGISTRY.filter((p) => p.showInNav && p.tabActive);
 
@@ -136,6 +137,12 @@ export default function MobileChrome() {
                 <Link
                   to={page.link}
                   aria-current={active ? 'page' : undefined}
+                  onClick={(e) => {
+                    // The current page's tab goes to the top first; from there it navigates.
+                    if (!active || window.scrollY <= 1 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    scrollToTop();
+                  }}
                   className={`flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ${page.navFocus} ${
                     active ? `${page.tabActive} font-semibold` : 'text-stone-500 dark:text-stone-400'
                   }`}

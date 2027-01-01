@@ -3,6 +3,7 @@ import { useVirtualizer, useWindowVirtualizer } from '@tanstack/react-virtual';
 import TransactionItem from './TransactionItem';
 import TransactionGroupHeader from './TransactionGroupHeader';
 import { transactionListRows } from '../../utils/transactionGrouping';
+import { SCROLL_TO_TOP_EVENT } from '../../utils/scrollToTop';
 import { monthIndexLabel, rowMonth, timelineRows, timelineScrollIndex } from '../../utils/periodWindow';
 import { getTodayString } from '../../utils/helpers';
 import { buttonClasses } from '../../utils/buttonClasses';
@@ -264,11 +265,13 @@ export default function TransactionList({
     target.addEventListener('touchmove', mark, { passive: true });
     target.addEventListener('keydown', onKeyDown);
     window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener(SCROLL_TO_TOP_EVENT, mark);
     return () => {
       target.removeEventListener('wheel', mark);
       target.removeEventListener('touchmove', mark);
       target.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener(SCROLL_TO_TOP_EVENT, mark);
     };
   }, [isTimeline, windowScroll, hasRows]);
 

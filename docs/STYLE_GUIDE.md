@@ -577,7 +577,8 @@ rows** when the list is narrower than 900px:
 - **Period row:** `PeriodStepper` (arrows, month or year picker, Today) in all
   three views. In mobile layout it sticks below the top bar
   (`--top-bar-height`, set by `TopBar`). Arrows, picker and Today change the
-  shared month; scrolling the timeline only changes the label.
+  shared month; scrolling the timeline only changes the label. While it is
+  stuck it also shows a **Back to top** arrow.
 - **Date range:** setting one loads everything it covers (also beyond the
   picker's years) and replaces the period until it is cleared. Active filters always show the result count and
   the period searched.
@@ -765,7 +766,8 @@ Tailwind variants:
 - **Bottom tab bar:** pages with `tabActive` in `src/constants/pages.jsx`
   (Transactions, Splits, Accounts, Reports, Budgets). The active tab uses the
   page accent (`tabActive` text + `tabPill` background). Retirement, Settings,
-  Categories and Sign out live in the top bar's "⋯" menu.
+  Categories and Sign out live in the top bar's "⋯" menu. Tapping the active
+  tab scrolls the page to the top (`src/utils/scrollToTop.js`).
 - **Page actions:** pages register their actions with `usePageActions([...])`
   (`src/hooks/usePageActions.js`). They render as floating buttons above the
   tab bar: `primary` is a gold pill with an icon and label (one per page, last

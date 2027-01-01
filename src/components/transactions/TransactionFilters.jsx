@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { categoryLabel } from '../../utils/categoryArchive';
 import { maskAccountName } from '../../utils/helpers';
 import PeriodStepper from './PeriodStepper';
+import useStuck from '../../hooks/useStuck';
+import { scrollToTop } from '../../utils/scrollToTop';
 import useSessionState from '../../hooks/useSessionState';
 import { filtersWithSearchText } from '../../utils/transactionFormRules';
 import { fromMonthIndex } from '../../utils/periodWindow';
@@ -89,6 +91,8 @@ export default function TransactionFilters({
   }, [localSearch]);
 
   const isMobile = useLayoutMode() === 'mobile';
+  const periodMarkerRef = useRef(null);
+  const periodBarStuck = useStuck(periodMarkerRef, isMobile);
   // Keep the selected year among the options; the arrows can move past them.
   const years = yearOptionsWithSelected(availableYears, fromMonthIndex(monthIndex).year);
   const panelRef = useRef(null);
@@ -176,12 +180,26 @@ export default function TransactionFilters({
         </div>
       </div>
 
+      {isMobile && <div ref={periodMarkerRef} aria-hidden="true" />}
       {isMobile && (
         <div
           data-period-bar
-          className="sticky top-[var(--top-bar-height,3.75rem)] z-20 -mx-4 mb-3 border-b border-stone-200/60 bg-paper px-4 py-2 sm:-mx-6 sm:px-6 dark:border-stone-700"
+          className="flex items-center gap-2 sticky top-[var(--top-bar-height,3.75rem)] z-20 -mx-4 mb-3 border-b border-stone-200/60 bg-paper px-4 py-2 sm:-mx-6 sm:px-6 dark:border-stone-700"
         >
-          {periodControl}
+          <div className="min-w-0 flex-1">{periodControl}</div>
+          {periodBarStuck && (
+            <button
+              type="button"
+              onClick={scrollToTop}
+              aria-label="Back to top"
+              title="Back to top"
+              className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'h-10 w-10 shrink-0 px-0!' })}
+            >
+              <svg aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" />
+              </svg>
+            </button>
+          )}
         </div>
       )}
 
