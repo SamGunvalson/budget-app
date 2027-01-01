@@ -112,7 +112,7 @@ export default function PeriodStepper({ unit, monthIndex, years, onChange, onTod
           <div
             role="dialog"
             aria-label={`Choose a ${unit}`}
-            className="absolute left-1/2 top-full z-30 mt-2 w-72 -translate-x-1/2 rounded-2xl border border-stone-200 bg-white p-3 shadow-lg dark:border-stone-700 dark:bg-stone-800"
+            className="absolute left-1/2 top-full z-30 mt-2 w-72 -translate-x-1/2 max-[430px]:left-0 max-[430px]:translate-x-0 rounded-2xl border border-stone-200 bg-white p-3 shadow-lg dark:border-stone-700 dark:bg-stone-800"
           >
             {unit === 'year' ? (
               <div className="grid max-h-64 grid-cols-3 gap-1 overflow-y-auto">

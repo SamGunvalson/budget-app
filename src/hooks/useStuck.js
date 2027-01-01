@@ -19,9 +19,13 @@ export default function useStuck(markerRef, enabled) {
     update();
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
+    // Content above can collapse without a scroll event (no scroll anchoring).
+    const observer = new ResizeObserver(update);
+    observer.observe(document.body);
     return () => {
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
+      observer.disconnect();
     };
   }, [markerRef, enabled]);
   return enabled && stuck;
