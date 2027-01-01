@@ -36,25 +36,23 @@ export const monthsInWindow = ({ start, end }) =>
 const isCompleteDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && Number(date.slice(0, 4)) >= 1900;
 
 /**
- * Calendar years a date-range filter covers, oldest first, limited to the
- * years that can hold transactions. Null when no usable range is set.
+ * Dates to load for a date-range filter: widened to whole calendar years, so
+ * changing a day or month needs no new query. A side without a usable date is
+ * open (null). Null when neither side is set.
  *
  * @param {string} dateStart - YYYY-MM-DD or ''
  * @param {string} dateEnd - YYYY-MM-DD or ''
- * @param {number[]} availableYears
- * @returns {number[] | null}
+ * @returns {{ dateFrom: string | null, dateTo: string | null } | null} both inclusive
  */
-export function dateRangeYears(dateStart, dateEnd, availableYears) {
-  const hasStart = isCompleteDate(dateStart);
-  const hasEnd = isCompleteDate(dateEnd);
-  if (!hasStart && !hasEnd) return null;
-  const first = Math.min(...availableYears);
-  const last = Math.max(...availableYears);
-  const clamp = (year) => Math.min(last, Math.max(first, year));
-  const from = clamp(hasStart ? Number(dateStart.slice(0, 4)) : first);
-  const to = clamp(hasEnd ? Number(dateEnd.slice(0, 4)) : last);
-  return Array.from({ length: Math.max(1, to - from + 1) }, (_, i) => from + i);
+export function dateRangeBounds(dateStart, dateEnd) {
+  const dateFrom = isCompleteDate(dateStart) ? `${dateStart.slice(0, 4)}-01-01` : null;
+  const dateTo = isCompleteDate(dateEnd) ? `${dateEnd.slice(0, 4)}-12-31` : null;
+  return dateFrom || dateTo ? { dateFrom, dateTo } : null;
 }
+
+/** Whether a YYYY-MM-DD date lies within `dateRangeBounds` output. */
+export const isInBounds = (date, { dateFrom, dateTo }) =>
+  (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
 
 /**
  * Apply an optimistic update across several cached periods. The updater sees

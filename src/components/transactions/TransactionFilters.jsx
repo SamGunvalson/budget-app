@@ -42,7 +42,8 @@ const STATUS_OPTIONS = [
  *  - onPeriodChange(monthIndex), onToday(): period navigation
  *  - dateRangeActive: a date range is set, so it replaces the period
  *  - scopeLabel: the period the results cover
- *  - resultCount: number of filtered results to display
+ *  - resultCount: number of filtered results to display, or null while the list is not shown
+ *  - unavailable: the list failed to load, so there is no count to wait for
  *
  * Renders sibling elements, not one wrapper: in mobile layout the period row
  * is sticky and needs the page content as its containing block.
@@ -61,6 +62,7 @@ export default function TransactionFilters({
   dateRangeActive,
   scopeLabel,
   resultCount,
+  unavailable = false,
 }) {
   const [localSearch, setLocalSearch] = useState(filters.searchText || '');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -331,7 +333,7 @@ export default function TransactionFilters({
       {hasActiveFilters && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
-            {resultCount == null ? 'Searching' : `${resultCount} result${resultCount !== 1 ? 's' : ''}`} in {scopeLabel}
+            {unavailable ? 'No results available' : resultCount == null ? 'Searching' : `${resultCount} result${resultCount !== 1 ? 's' : ''}`} in {scopeLabel}
           </span>
           <button
             type="button"

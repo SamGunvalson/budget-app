@@ -27,6 +27,7 @@ import {
   useTransactions,
   useTransactionsForMonths,
   useTransactionsForYears,
+  transactionListKey,
   transactionMonthKey,
   transactionYearKey,
   useCategories,
@@ -51,8 +52,9 @@ import {
 import { buildTemplateLookup, groupTransactions } from '../utils/transactionGrouping';
 import { splitSourceTransaction } from '../utils/splitConfirm';
 import {
-  dateRangeYears,
+  dateRangeBounds,
   fromMonthIndex,
+  isInBounds,
   monthIndexLabel,
   monthIndexOfDate,
   monthSpanLabel,
@@ -94,6 +96,9 @@ const PENDING_REVIEW_FILTERS = { statusFilter: 'pending' };
 // The imported queue shows every flagged row; ledger filters do not apply.
 const IMPORTED_REVIEW_FILTERS = {};
 const NO_PERIODS = [];
+const NO_TRANSACTIONS = [];
+// What to load for each all-dates queue.
+const QUEUE_QUERIES = { pending: { status: 'pending' }, imported: { needsReview: true } };
 
 // Stable `combine` for the per-period queries, so `data` keeps its identity
 // until a period's rows change.
@@ -164,29 +169,25 @@ export default function TransactionsPage() {
   const [shownMonth, setShownMonth] = useState(() => toMonthIndex(month, year));
   const [jumpCount, setJumpCount] = useState(0);
 
-  // A date range loads the years it covers, whatever the view.
+  // A date range loads everything it covers, whatever the view. It isn't limited
+  // to the years in the picker: transactions can be dated beyond those.
   const { dateStart, dateEnd } = periodFilters;
-  const rangeYears = useMemo(
-    () => (queue ? null : dateRangeYears(dateStart, dateEnd, availableYears)),
-    [queue, dateStart, dateEnd, availableYears],
+  const range = useMemo(
+    () => (queue ? null : dateRangeBounds(dateStart, dateEnd)),
+    [queue, dateStart, dateEnd],
   );
-  const showTimeline = !queue && !rangeYears && viewMode === 'timeline';
-  const showYear = !queue && !rangeYears && viewMode === 'yearly';
+  // Queues and date ranges are one query; otherwise there is one per period.
+  const listFilters = queue ? QUEUE_QUERIES[queue] : range;
+  const showTimeline = !listFilters && viewMode === 'timeline';
+  const showYear = !listFilters && viewMode === 'yearly';
 
   // ── react-query data sources ───────────────────────────────────────────────
-  // The list is either one all-dates queue, or one cached query per period.
   const monthIndexes = useMemo(() => {
-    if (queue || rangeYears || viewMode === 'yearly') return NO_PERIODS;
+    if (listFilters || viewMode === 'yearly') return NO_PERIODS;
     return viewMode === 'timeline' ? monthsInWindow(timelineWindow) : [toMonthIndex(month, year)];
-  }, [queue, rangeYears, viewMode, timelineWindow, month, year]);
-  const yearList = useMemo(
-    () => rangeYears ?? (showYear ? [year] : NO_PERIODS),
-    [rangeYears, showYear, year],
-  );
-  const queueQuery = useTransactions(
-    reviewPending ? { status: 'pending' } : { needsReview: true },
-    { enabled: queue != null },
-  );
+  }, [listFilters, viewMode, timelineWindow, month, year]);
+  const yearList = useMemo(() => (showYear ? [year] : NO_PERIODS), [showYear, year]);
+  const listQuery = useTransactions(listFilters ?? {}, { enabled: listFilters != null });
   const monthQueries = useTransactionsForMonths(
     useMemo(() => monthIndexes.map(fromMonthIndex), [monthIndexes]),
     { combine: combinePeriods },
@@ -198,8 +199,8 @@ export default function TransactionsPage() {
   const quickTemplatesQuery = useUserPreference(QUICK_TRANSACTION_TEMPLATES_KEY);
 
   const transactions = useMemo(
-    () => (queue ? queueQuery.data ?? [] : periodQueries.data.flatMap((rows) => rows ?? [])),
-    [queue, queueQuery.data, periodQueries.data],
+    () => (listFilters ? listQuery.data ?? [] : periodQueries.data.flatMap((rows) => rows ?? [])),
+    [listFilters, listQuery.data, periodQueries.data],
   );
   const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
   const accounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
@@ -227,20 +228,20 @@ export default function TransactionsPage() {
   const periodsLoading = periodQueries.loading.some((loading, i) =>
     loading && !(showTimeline && Math.abs(monthIndexes[i] - timelineWindow.center) > 1));
   const isLoading =
-    (queue ? queueQuery.isLoading : periodsLoading) ||
+    (listFilters ? listQuery.isLoading : periodsLoading) ||
     categoriesQuery.isLoading ||
     accountsQuery.isLoading;
   // Without the list itself, show "unavailable" instead of "No transactions".
-  // One failed timeline month gets its own retry row; missing years would make
-  // a date range look complete when it isn't.
-  const listUnavailable = queue
-    ? isQueryUnavailable(queueQuery)
+  // One failed timeline month gets its own retry row.
+  const listUnavailable = listFilters
+    ? isQueryUnavailable(listQuery)
     : showTimeline
       ? periodQueries.unavailable.every(Boolean)
       : periodQueries.unavailable.some(Boolean);
-  const listError = queue ? queueQuery.error : periodQueries.error;
-  const listFetching = queue ? queueQuery.isFetching : periodQueries.isFetching;
-  const hasFailedPeriod = !queue && periodQueries.unavailable.some(Boolean);
+  const listShown = !isLoading && !listUnavailable;
+  const listError = listFilters ? listQuery.error : periodQueries.error;
+  const listFetching = listFilters ? listQuery.isFetching : periodQueries.isFetching;
+  const hasFailedPeriod = !listFilters && periodQueries.unavailable.some(Boolean);
   const loadError =
     mutationError ||
     (listUnavailable || hasFailedPeriod ? '' : listError?.message) ||
@@ -252,13 +253,13 @@ export default function TransactionsPage() {
   // useTransactionManager's optimistic edits survive until the bridge invalidation
   // refetches the real data from Dexie/server.
   const setTransactions = useCallback((updater) => {
-    if (queue) {
-      const key = ['transactions', 'list', reviewPending
-        ? { month: null, year: null, status: 'pending' }
-        : { month: null, year: null, status: null, needsReview: true }];
-      queryClient.setQueryData(key, (prev) => {
+    if (listFilters) {
+      queryClient.setQueryData(transactionListKey(listFilters), (prev) => {
         const next = typeof updater === 'function' ? updater(prev ?? []) : updater;
-        return next.filter((tx) => (reviewPending ? tx.status === 'pending' : tx.needs_review));
+        return next.filter((tx) => {
+          if (range) return isInBounds(tx.transaction_date, range);
+          return reviewPending ? tx.status === 'pending' : tx.needs_review;
+        });
       });
       return;
     }
@@ -275,11 +276,11 @@ export default function TransactionsPage() {
     updateAcrossPeriods(periods, updater).forEach((data, i) => {
       if (data !== periods[i].data) queryClient.setQueryData(periods[i].key, data);
     });
-  }, [queryClient, queue, reviewPending, monthIndexes, yearList]);
+  }, [queryClient, listFilters, range, reviewPending, monthIndexes, yearList]);
 
   const retryList = () => {
-    if (queue) {
-      queueQuery.refetch();
+    if (listFilters) {
+      listQuery.refetch();
       return;
     }
     for (const index of monthIndexes) {
@@ -294,7 +295,7 @@ export default function TransactionsPage() {
   const periodKey = queue ?? (viewMode === 'timeline' ? 'timeline' : `${viewMode}-${month}-${year}`);
   // Auto-scroll once per shown period, but preserve the user's scroll position
   // during same-period data refreshes (e.g. saving edits).
-  const scrollKey = rangeYears ? `range-${rangeYears.join('-')}` : `${periodKey}-${jumpCount}`;
+  const scrollKey = range ? `range-${range.dateFrom}-${range.dateTo}` : `${periodKey}-${jumpCount}`;
 
   // Modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -490,10 +491,12 @@ export default function TransactionsPage() {
   // ---------- Selection limited to what the filters show ----------
   // mgr.selectedIds survives filter changes, so it can hold rows that are no
   // longer listed. Everything that displays or acts on the selection uses
-  // this intersection, so bulk actions never touch hidden rows.
+  // this intersection, so bulk actions never touch hidden rows. While the list
+  // itself is replaced (loading or unavailable), nothing is listed.
+  const listedTransactions = listShown ? filteredSorted : NO_TRANSACTIONS;
   const visibleSelectedIds = useMemo(
-    () => visibleSelection(mgr.selectedIds, filteredSorted),
-    [mgr.selectedIds, filteredSorted],
+    () => visibleSelection(mgr.selectedIds, listedTransactions),
+    [mgr.selectedIds, listedTransactions],
   );
 
   const statusById = useMemo(() => buildStatusMap(transactions), [transactions]);
@@ -502,12 +505,12 @@ export default function TransactionsPage() {
     [visibleSelectedIds, statusById],
   );
   const hasNeedsReviewSelected = useMemo(
-    () => filteredSorted.some((t) => t.needs_review && visibleSelectedIds.has(t.id)),
-    [filteredSorted, visibleSelectedIds],
+    () => listedTransactions.some((t) => t.needs_review && visibleSelectedIds.has(t.id)),
+    [listedTransactions, visibleSelectedIds],
   );
   const unreviewedVisibleIds = useMemo(
-    () => (reviewImported ? filteredSorted.filter((t) => t.needs_review).map((t) => t.id) : []),
-    [reviewImported, filteredSorted],
+    () => (reviewImported ? listedTransactions.filter((t) => t.needs_review).map((t) => t.id) : []),
+    [reviewImported, listedTransactions],
   );
 
   // ---------- Group transactions for display ----------
@@ -605,14 +608,14 @@ export default function TransactionsPage() {
     sortedByDate, mgr.sortDirection, hasListFilters, today, shownMonth, loadEdge, retryMonth,
   ]);
 
-  const scopeLabel = rangeYears
+  const scopeLabel = range
     ? 'the selected dates'
     : showTimeline
       ? monthSpanLabel(timelineWindow.start, timelineWindow.end)
       : showYear ? String(year) : monthIndexLabel(toMonthIndex(month, year));
   const periodLabel = queue
     ? QUEUE_EYEBROWS[queue]
-    : rangeYears ? 'Date range' : showTimeline ? monthIndexLabel(shownMonth) : scopeLabel;
+    : range ? 'Date range' : showTimeline ? monthIndexLabel(shownMonth) : scopeLabel;
 
   // ---------- Sort handler ----------
   // (provided by mgr.handleSort)
@@ -1131,9 +1134,10 @@ export default function TransactionsPage() {
             years={availableYears}
             onPeriodChange={jumpTo}
             onToday={jumpToToday}
-            dateRangeActive={rangeYears != null}
+            dateRangeActive={range != null}
             scopeLabel={scopeLabel}
-            resultCount={isLoading ? null : filteredSorted.length}
+            resultCount={listShown ? filteredSorted.length : null}
+            unavailable={listUnavailable}
           />
         )}
 

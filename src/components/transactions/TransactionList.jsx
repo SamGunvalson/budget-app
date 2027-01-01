@@ -100,7 +100,8 @@ function EdgeRow({ row, onLoad }) {
  *  - timeline: multi-month mode, or null. { months, edges, filtered, today,
  *      scrollMonth, onLoad(edge), onRetryMonth(monthIndex),
  *      onVisibleMonthChange(monthIndex) }; see utils/periodWindow#timelineRows.
- *      With it, a changed scrollKey scrolls to scrollMonth, and the row at the
+ *      With it, a changed scrollKey scrolls to scrollMonth (once that month
+ *      has loaded, unless the user scrolls first), and the row at the
  *      top of the view stays put when rows are added above it.
  *  - emptyMessage: string
  */
@@ -271,13 +272,23 @@ export default function TransactionList({
     };
   }, [isTimeline, windowScroll, hasRows]);
 
-  // Scroll to today (or the requested month) whenever a new period is shown
-  const shownKeyRef = useRef(null);
+  // Scroll to today (or the requested month) whenever a new period is shown.
+  // A month that is still loading has no rows to scroll to, so the request
+  // stays pending until it loads or fails, or the user scrolls elsewhere.
+  const requestedKeyRef = useRef(null);
+  const shownKeyRef = useRef(null); // last request that was carried out or dropped
+  const awaitingMonth = isTimeline && !timeline.months.some((m) => m.index === timeline.scrollMonth);
   useEffect(() => {
-    if (!scrollKey) return undefined;
+    if (!scrollKey || shownKeyRef.current === scrollKey) return undefined;
+    if (requestedKeyRef.current !== scrollKey) {
+      requestedKeyRef.current = scrollKey;
+      userScrolledRef.current = false;
+    } else if (userScrolledRef.current) {
+      shownKeyRef.current = scrollKey;
+      return undefined;
+    }
+    if (awaitingMonth) return undefined;
     const isFirst = shownKeyRef.current == null;
-    shownKeyRef.current = scrollKey;
-    userScrolledRef.current = false;
     let target;
     if (timeline) {
       target = timelineScrollIndex(flatRows, timeline.scrollMonth, timeline.today);
@@ -287,17 +298,20 @@ export default function TransactionList({
       );
       target = flatRows[idx - 1]?.rowType === 'date' ? idx - 1 : idx;
     }
-    if (target < 0) return undefined;
     // With page scrolling, leave the header in view when the row is already near the top.
-    if (windowScroll && (!timeline || isFirst) && window.scrollY === 0 && target * 52 < window.innerHeight * 0.5) {
+    const nearTop = windowScroll && (!timeline || isFirst) && window.scrollY === 0 &&
+      target * 52 < window.innerHeight * 0.5;
+    if (target < 0 || nearTop) {
+      shownKeyRef.current = scrollKey;
       return undefined;
     }
     const frame = requestAnimationFrame(() => {
+      shownKeyRef.current = scrollKey;
       virtualizer.scrollToIndex(target, { align: 'start' });
     });
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollKey]);
+  }, [scrollKey, awaitingMonth]);
 
   // Timeline: hold the top visible row in place when rows above it change
   // (a newer month loaded, or a refresh added rows). A new sort, filter or

@@ -57,24 +57,27 @@ import {
 
 // ── Transactions ──────────────────────────────────────────────────────────
 
+/** Query key of `useTransactions(filters)`. */
+export const transactionListKey = ({ month, year, status, needsReview, dateFrom, dateTo } = {}) => [
+  "transactions",
+  "list",
+  {
+    month: month ?? null,
+    year: year ?? null,
+    status: status ?? null,
+    ...(needsReview ? { needsReview: true } : {}),
+    ...(dateFrom || dateTo ? { dateFrom: dateFrom ?? null, dateTo: dateTo ?? null } : {}),
+  },
+];
+
 /**
  * Transactions for a given month/year (or `viewMode === 'yearly'` via
  * `useTransactionsForYear`). Shape matches `services/transactions.js#getTransactions`
  * — array of rows joined with `categories` and `accounts`.
  */
 export function useTransactions(filters = {}, { enabled = true } = {}) {
-  const { month, year, status, needsReview } = filters;
   return useQuery({
-    queryKey: [
-      "transactions",
-      "list",
-      {
-        month: month ?? null,
-        year: year ?? null,
-        status: status ?? null,
-        ...(needsReview ? { needsReview: true } : {}),
-      },
-    ],
+    queryKey: transactionListKey(filters),
     queryFn: () => getTransactionsOffline(filters),
     enabled,
   });
@@ -95,11 +98,7 @@ export function useTransactionsForMonths(months, { combine } = {}) {
 }
 
 /** Query key of one month's transactions. */
-export const transactionMonthKey = (month, year) => [
-  "transactions",
-  "list",
-  { month, year, status: null },
-];
+export const transactionMonthKey = (month, year) => transactionListKey({ month, year });
 
 /** Query key of one calendar year's transactions. */
 export const transactionYearKey = (year) => ["transactions", "year", year];

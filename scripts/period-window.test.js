@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  dateRangeYears,
+  dateRangeBounds,
   fromMonthIndex,
+  isInBounds,
   monthIndexLabel,
   monthIndexOfDate,
   monthSpanLabel,
@@ -46,18 +47,24 @@ test('month stepping crosses the year boundary', () => {
   assert.equal(monthSpanLabel(JAN, JAN), 'January 2027');
 });
 
-test('a date range covers its years, within those that hold transactions', () => {
-  const years = [2024, 2025, 2026, 2027, 2028];
-  assert.deepEqual(dateRangeYears('2026-12-15', '2027-01-10', years), [2026, 2027]);
-  assert.deepEqual(dateRangeYears('2027-03-01', '', years), [2027, 2028]);
-  assert.deepEqual(dateRangeYears('', '2025-02-01', years), [2024, 2025]);
-  assert.deepEqual(dateRangeYears('1999-01-01', '9999-01-01', years), years);
-  assert.deepEqual(dateRangeYears('2027-01-01', '2025-01-01', years), [2027]);
+test('a date range loads whole years, whatever years the picker offers', () => {
+  assert.deepEqual(dateRangeBounds('2026-12-15', '2027-01-10'), { dateFrom: '2026-01-01', dateTo: '2027-12-31' });
+  assert.deepEqual(dateRangeBounds('2035-01-01', '2035-01-31'), { dateFrom: '2035-01-01', dateTo: '2035-12-31' });
+  assert.deepEqual(dateRangeBounds('2027-03-01', ''), { dateFrom: '2027-01-01', dateTo: null });
+  assert.deepEqual(dateRangeBounds('', '2025-02-01'), { dateFrom: null, dateTo: '2025-12-31' });
 });
 
 test('no date range while empty or while the year is being typed', () => {
-  assert.equal(dateRangeYears('', '', [2026]), null);
-  assert.equal(dateRangeYears('0202-01-01', '', [2026]), null);
+  assert.equal(dateRangeBounds('', ''), null);
+  assert.equal(dateRangeBounds('0202-01-01', ''), null);
+});
+
+test('isInBounds includes both ends and honors open sides', () => {
+  const year = { dateFrom: '2027-01-01', dateTo: '2027-12-31' };
+  assert.deepEqual(['2026-12-31', '2027-01-01', '2027-12-31', '2028-01-01'].map((d) => isInBounds(d, year)),
+    [false, true, true, false]);
+  assert.equal(isInBounds('2040-01-01', { dateFrom: '2027-01-01', dateTo: null }), true);
+  assert.equal(isInBounds('1990-01-01', { dateFrom: null, dateTo: '2027-12-31' }), true);
 });
 
 test('timeline rows head every month, and mark today when it has no transactions', () => {

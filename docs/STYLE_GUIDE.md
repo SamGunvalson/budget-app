@@ -578,8 +578,8 @@ rows** when the list is narrower than 900px:
   three views. In mobile layout it sticks below the top bar
   (`--top-bar-height`, set by `TopBar`). Arrows, picker and Today change the
   shared month; scrolling the timeline only changes the label.
-- **Date range:** setting one loads the years it covers and replaces the
-  period until it is cleared. Active filters always show the result count and
+- **Date range:** setting one loads everything it covers (also beyond the
+  picker's years) and replaces the period until it is cleared. Active filters always show the result count and
   the period searched.
 - **Status switch:** "All / Pending (n)" above the filters (`?status=pending`),
   with the selected segment in ink.
