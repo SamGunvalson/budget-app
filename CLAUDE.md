@@ -49,6 +49,14 @@ Limits:
   `docker system prune`, `docker volume prune`, or similar.
 - Never push images or read `.env*` files.
 
+## Deploying updates
+
+The live stack runs on Unraid (Compose Manager). When a change needs a
+deployment step, give the commands from `docs/SETUP_GUIDE.md` → *Updating on
+Unraid (quick steps)* with the real migration filename filled in, and name any
+new `docker-compose.yml` entries or variables. Put the same in the PR's
+deployment notes. You don't run these commands; the user does.
+
 ## Keeping context small
 
 - Read the big references by section, not whole: grep the heading first, then

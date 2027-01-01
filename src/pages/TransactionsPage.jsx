@@ -25,7 +25,10 @@ import {
 } from '../services/offlineAware';
 import {
   useTransactions,
-  useTransactionsForYear,
+  useTransactionsForMonths,
+  useTransactionsForYears,
+  transactionMonthKey,
+  transactionYearKey,
   useCategories,
   useAccounts,
   useUserPreference,
@@ -47,9 +50,22 @@ import {
 } from '../services/recurring';
 import { buildTemplateLookup, groupTransactions } from '../utils/transactionGrouping';
 import { splitSourceTransaction } from '../utils/splitConfirm';
-import { toCents, getTodayString, formatMonthYearLabel } from '../utils/helpers';
+import {
+  dateRangeYears,
+  fromMonthIndex,
+  monthIndexLabel,
+  monthIndexOfDate,
+  monthSpanLabel,
+  monthsInWindow,
+  nearestToTodayId,
+  toMonthIndex,
+  updateAcrossPeriods,
+  windowAround,
+} from '../utils/periodWindow';
+import { toCents, getTodayString } from '../utils/helpers';
 import { getFavoriteAccountIds } from '../services/accounts';
 import useMonthYear from '../hooks/useMonthYear';
+import useAvailableYears from '../hooks/useAvailableYears';
 import useSessionState from '../hooks/useSessionState';
 import usePageActions from '../hooks/usePageActions';
 import { accentToneClasses, buttonClasses } from '../utils/buttonClasses';
@@ -77,6 +93,19 @@ import DataUnavailable from '../components/common/DataUnavailable';
 const PENDING_REVIEW_FILTERS = { statusFilter: 'pending' };
 // The imported queue shows every flagged row; ledger filters do not apply.
 const IMPORTED_REVIEW_FILTERS = {};
+const NO_PERIODS = [];
+
+// Stable `combine` for the per-period queries, so `data` keeps its identity
+// until a period's rows change.
+function combinePeriods(results) {
+  return {
+    data: results.map((q) => q.data),
+    loading: results.map((q) => q.isLoading),
+    unavailable: results.map((q) => isQueryUnavailable(q)),
+    isFetching: results.some((q) => q.isFetching),
+    error: results.find((q) => q.error)?.error ?? null,
+  };
+}
 const QUEUE_EYEBROWS = { pending: 'Pending review', imported: 'Imported from email' };
 
 
@@ -98,7 +127,8 @@ function QuickIcon({ className }) {
 }
 
 export default function TransactionsPage() {
-  const { month, year, setMonthYear } = useMonthYear();
+  const { month, year, setMonthYear, resetIfNewMonth } = useMonthYear();
+  const { years: availableYears } = useAvailableYears();
   const [searchParams] = useSearchParams();
   const accountFilterParam = searchParams.get('account') || '';
   const reviewPending = searchParams.get('status') === 'pending';
@@ -109,23 +139,68 @@ export default function TransactionsPage() {
   const importedCount = useNeedsReviewCount().data ?? 0;
   const queryClient = useQueryClient();
 
-  // Period state
-  const [viewMode, setViewMode] = useSessionState('transactionsViewMode', 'monthly'); // 'monthly' | 'yearly'
+  // Filter state
+  const [periodFilters, setFilters] = useState({
+    searchText: '',
+    categoryId: '',
+    accountId: accountFilterParam,
+    type: 'all', // 'all' | 'income' | 'expense' | 'transfer'
+    statusFilter: 'all', // 'all' | 'posted' | 'pending' | 'projected'
+    amountExact: '',
+    dateStart: '',
+    dateEnd: '',
+  });
+
+  // The all-dates queue is independent of filters applied in the ledger.
+  const filters = reviewPending
+    ? PENDING_REVIEW_FILTERS
+    : reviewImported ? IMPORTED_REVIEW_FILTERS : periodFilters;
+
+  // ── Period ─────────────────────────────────────────────────────────────────
+  const [viewMode, setViewMode] = useSessionState('transactionsViewMode', 'timeline'); // 'timeline' | 'monthly' | 'yearly'
+  // Months the timeline has loaded, and the one it is showing. Scrolling moves
+  // `shownMonth` only; the month shared with other pages follows jumps.
+  const [timelineWindow, setTimelineWindow] = useState(() => windowAround(toMonthIndex(month, year)));
+  const [shownMonth, setShownMonth] = useState(() => toMonthIndex(month, year));
+  const [jumpCount, setJumpCount] = useState(0);
+
+  // A date range loads the years it covers, whatever the view.
+  const { dateStart, dateEnd } = periodFilters;
+  const rangeYears = useMemo(
+    () => (queue ? null : dateRangeYears(dateStart, dateEnd, availableYears)),
+    [queue, dateStart, dateEnd, availableYears],
+  );
+  const showTimeline = !queue && !rangeYears && viewMode === 'timeline';
+  const showYear = !queue && !rangeYears && viewMode === 'yearly';
 
   // ── react-query data sources ───────────────────────────────────────────────
-  // The Reports badge counts pending transactions across all dates.
-  const showYear = !queue && viewMode === 'yearly';
-  const listFilters = reviewPending
-    ? { status: 'pending' }
-    : reviewImported ? { needsReview: true } : { month, year };
-  const listQuery = useTransactions(listFilters, { enabled: !showYear });
-  const yearlyTxQuery = useTransactionsForYear(year, { enabled: showYear });
-  const txQuery = showYear ? yearlyTxQuery : listQuery;
+  // The list is either one all-dates queue, or one cached query per period.
+  const monthIndexes = useMemo(() => {
+    if (queue || rangeYears || viewMode === 'yearly') return NO_PERIODS;
+    return viewMode === 'timeline' ? monthsInWindow(timelineWindow) : [toMonthIndex(month, year)];
+  }, [queue, rangeYears, viewMode, timelineWindow, month, year]);
+  const yearList = useMemo(
+    () => rangeYears ?? (showYear ? [year] : NO_PERIODS),
+    [rangeYears, showYear, year],
+  );
+  const queueQuery = useTransactions(
+    reviewPending ? { status: 'pending' } : { needsReview: true },
+    { enabled: queue != null },
+  );
+  const monthQueries = useTransactionsForMonths(
+    useMemo(() => monthIndexes.map(fromMonthIndex), [monthIndexes]),
+    { combine: combinePeriods },
+  );
+  const yearQueries = useTransactionsForYears(yearList, { combine: combinePeriods });
+  const periodQueries = monthIndexes.length > 0 ? monthQueries : yearQueries;
   const categoriesQuery = useCategories();
   const accountsQuery = useAccounts();
   const quickTemplatesQuery = useUserPreference(QUICK_TRANSACTION_TEMPLATES_KEY);
 
-  const transactions = useMemo(() => txQuery.data ?? [], [txQuery.data]);
+  const transactions = useMemo(
+    () => (queue ? queueQuery.data ?? [] : periodQueries.data.flatMap((rows) => rows ?? [])),
+    [queue, queueQuery.data, periodQueries.data],
+  );
   const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
   const accounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
   const quickTemplates = useMemo(
@@ -147,67 +222,79 @@ export default function TransactionsPage() {
   }, []);
 
   const [mutationError, setMutationError] = useState('');
+  // The timeline opens once its first three months are in. Months added later
+  // load beside the list instead of replacing it.
+  const periodsLoading = periodQueries.loading.some((loading, i) =>
+    loading && !(showTimeline && Math.abs(monthIndexes[i] - timelineWindow.center) > 1));
   const isLoading =
-    txQuery.isLoading ||
+    (queue ? queueQuery.isLoading : periodsLoading) ||
     categoriesQuery.isLoading ||
     accountsQuery.isLoading;
   // Without the list itself, show "unavailable" instead of "No transactions".
-  const listUnavailable = isQueryUnavailable(txQuery);
+  // One failed timeline month gets its own retry row; missing years would make
+  // a date range look complete when it isn't.
+  const listUnavailable = queue
+    ? isQueryUnavailable(queueQuery)
+    : showTimeline
+      ? periodQueries.unavailable.every(Boolean)
+      : periodQueries.unavailable.some(Boolean);
+  const listError = queue ? queueQuery.error : periodQueries.error;
+  const listFetching = queue ? queueQuery.isFetching : periodQueries.isFetching;
+  const hasFailedPeriod = !queue && periodQueries.unavailable.some(Boolean);
   const loadError =
     mutationError ||
-    (listUnavailable ? '' : txQuery.error?.message) ||
+    (listUnavailable || hasFailedPeriod ? '' : listError?.message) ||
     categoriesQuery.error?.message ||
     accountsQuery.error?.message ||
     '';
 
-  // setTransactions — proxy that writes to the active transactions query cache so
+  // setTransactions — proxy that writes to the active transactions query caches so
   // useTransactionManager's optimistic edits survive until the bridge invalidation
   // refetches the real data from Dexie/server.
   const setTransactions = useCallback((updater) => {
-    const key = showYear
-      ? ['transactions', 'year', year]
-      : ['transactions', 'list', reviewPending
-          ? { month: null, year: null, status: 'pending' }
-          : reviewImported
-            ? { month: null, year: null, status: null, needsReview: true }
-            : { month, year, status: null }];
-    queryClient.setQueryData(key, (prev) => {
-      const next = typeof updater === 'function' ? updater(prev ?? []) : updater;
-      if (reviewPending) return next.filter((tx) => tx.status === 'pending');
-      if (reviewImported) return next.filter((tx) => tx.needs_review);
-      return next;
+    if (queue) {
+      const key = ['transactions', 'list', reviewPending
+        ? { month: null, year: null, status: 'pending' }
+        : { month: null, year: null, status: null, needsReview: true }];
+      queryClient.setQueryData(key, (prev) => {
+        const next = typeof updater === 'function' ? updater(prev ?? []) : updater;
+        return next.filter((tx) => (reviewPending ? tx.status === 'pending' : tx.needs_review));
+      });
+      return;
+    }
+    const periods = [
+      ...monthIndexes.map((index) => {
+        const { month: m, year: y } = fromMonthIndex(index);
+        return { key: transactionMonthKey(m, y), contains: (date) => monthIndexOfDate(date) === index };
+      }),
+      ...yearList.map((y) => ({
+        key: transactionYearKey(y),
+        contains: (date) => Number(date.slice(0, 4)) === y,
+      })),
+    ].map((p) => ({ ...p, data: queryClient.getQueryData(p.key) }));
+    updateAcrossPeriods(periods, updater).forEach((data, i) => {
+      if (data !== periods[i].data) queryClient.setQueryData(periods[i].key, data);
     });
-  }, [queryClient, showYear, reviewPending, reviewImported, year, month]);
+  }, [queryClient, queue, reviewPending, monthIndexes, yearList]);
 
-  const periodKey = queue ?? `${viewMode}-${month}-${year}`;
+  const retryList = () => {
+    if (queue) {
+      queueQuery.refetch();
+      return;
+    }
+    for (const index of monthIndexes) {
+      const { month: m, year: y } = fromMonthIndex(index);
+      queryClient.refetchQueries({ queryKey: transactionMonthKey(m, y), exact: true });
+    }
+    for (const y of yearList) queryClient.refetchQueries({ queryKey: transactionYearKey(y), exact: true });
+  };
 
-  // Trigger initial auto-scroll once per period, but preserve user scroll
-  // position during same-period data refreshes (e.g. saving edits).
-  const [dataLoadKey, setDataLoadKey] = useState(0);
-  const autoScrolledPeriodRef = useRef('');
-  useEffect(() => {
-    if (!txQuery.isSuccess || !txQuery.dataUpdatedAt) return;
-    if (autoScrolledPeriodRef.current === periodKey) return;
-    autoScrolledPeriodRef.current = periodKey;
-    setDataLoadKey((k) => k + 1);
-  }, [txQuery.isSuccess, txQuery.dataUpdatedAt, periodKey]);
-
-  // Filter state
-  const [periodFilters, setFilters] = useState({
-    searchText: '',
-    categoryId: '',
-    accountId: accountFilterParam,
-    type: 'all', // 'all' | 'income' | 'expense' | 'transfer'
-    statusFilter: 'all', // 'all' | 'posted' | 'pending' | 'projected'
-    amountExact: '',
-    dateStart: '',
-    dateEnd: '',
-  });
-
-  // The all-dates queue is independent of filters applied in the monthly or yearly ledger.
-  const filters = reviewPending
-    ? PENDING_REVIEW_FILTERS
-    : reviewImported ? IMPORTED_REVIEW_FILTERS : periodFilters;
+  // Changing the view or period clears the selection and unsaved edits. Moving
+  // around the timeline, or setting a date range, keeps them.
+  const periodKey = queue ?? (viewMode === 'timeline' ? 'timeline' : `${viewMode}-${month}-${year}`);
+  // Auto-scroll once per shown period, but preserve the user's scroll position
+  // during same-period data refreshes (e.g. saving edits).
+  const scrollKey = rangeYears ? `range-${rangeYears.join('-')}` : `${periodKey}-${jumpCount}`;
 
   // Modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -308,6 +395,7 @@ export default function TransactionsPage() {
   );
 
   // ---------- Client-side filter & sort ----------
+  const today = getTodayString();
   const filteredSorted = useMemo(() => {
     let result = [...transactions];
 
@@ -428,13 +516,103 @@ export default function TransactionsPage() {
     [filteredSorted, templateLookup],
   );
 
-  // ---------- ID of the transaction nearest to today (first with date <= today in desc sort) ----------
-  const scrollTargetId = useMemo(() => {
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const target = filteredSorted.find((t) => t.transaction_date <= todayStr);
-    return target ? target.id : (filteredSorted.length > 0 ? filteredSorted[filteredSorted.length - 1].id : null);
-  }, [filteredSorted]);
+  // ---------- Period navigation ----------
+  const hasListFilters = !queue && Boolean(
+    filters.searchText || filters.categoryId || filters.accountId || filters.type !== 'all' ||
+    filters.statusFilter !== 'all' || filters.amountExact,
+  );
+  const sortedByDate = mgr.sortColumn === 'transaction_date';
+  const scrollTargetId = useMemo(() => nearestToTodayId(filteredSorted, today), [filteredSorted, today]);
+
+  const jumpTo = useCallback((index) => {
+    const target = fromMonthIndex(index);
+    setMonthYear(target.month, target.year);
+    setShownMonth(index);
+    setJumpCount((n) => n + 1);
+    // Under another sort the months are mixed, so scrolling can't show one.
+    setTimelineWindow((w) =>
+      sortedByDate && index >= w.start && index <= w.end ? w : windowAround(index));
+  }, [setMonthYear, sortedByDate]);
+
+  const jumpToToday = () => jumpTo(monthIndexOfDate(getTodayString()));
+
+  const changeViewMode = (mode) => {
+    if (mode === viewMode) return;
+    jumpTo(viewMode === 'timeline' ? shownMonth : toMonthIndex(month, year));
+    setViewMode(mode);
+  };
+
+  // A new month started since the period was chosen: go to it on arrival, and
+  // when the app is brought back to the front (unless something is being edited).
+  const busy = mgr.pendingEdits.size > 0 || mgr.editingTransaction != null || visibleSelectedIds.size > 0 ||
+    showCreateModal || showQuickModal || showRecurringForm || showGroupForm || editingTemplate != null ||
+    editingGroup != null || bulkEditGroup != null || deletingGroup != null || splittingTransaction != null;
+  const busyRef = useRef(busy);
+  useEffect(() => { busyRef.current = busy; });
+  useEffect(() => {
+    const followCalendar = () => {
+      if (document.visibilityState !== 'visible' || busyRef.current) return;
+      const now = resetIfNewMonth();
+      if (now) jumpTo(toMonthIndex(now.month, now.year));
+    };
+    followCalendar();
+    document.addEventListener('visibilitychange', followCalendar);
+    return () => document.removeEventListener('visibilitychange', followCalendar);
+  }, [resetIfNewMonth, jumpTo]);
+
+  const loadEdge = useCallback((edge) => {
+    setTimelineWindow((w) => (edge === 'older' ? { ...w, start: w.start - 1 } : { ...w, end: w.end + 1 }));
+  }, []);
+  const retryMonth = useCallback((index) => {
+    const { month: m, year: y } = fromMonthIndex(index);
+    queryClient.refetchQueries({ queryKey: transactionMonthKey(m, y), exact: true });
+  }, [queryClient]);
+
+  const firstMonth = toMonthIndex(1, Math.min(...availableYears));
+  const lastMonth = toMonthIndex(12, Math.max(...availableYears));
+  // Months still loading at either end are represented by their load row.
+  const timeline = useMemo(() => {
+    if (!showTimeline) return null;
+    const states = monthIndexes.map((index, i) => ({
+      index,
+      loading: periodQueries.loading[i],
+      failed: periodQueries.unavailable[i],
+    }));
+    const oldest = states[0];
+    const newest = states[states.length - 1];
+    const edge = (state, next, exists, auto) => {
+      if (state.loading) return { label: monthIndexLabel(state.index), loading: true, auto: false };
+      return exists ? { label: monthIndexLabel(next), loading: false, auto } : undefined;
+    };
+    return {
+      months: states.filter((s) => !s.loading),
+      edges: {
+        // Older months load on scroll only in the plain newest-first list: a
+        // filter with few matches would otherwise pull in the whole history.
+        older: edge(oldest, oldest.index - 1, oldest.index > firstMonth,
+          sortedByDate && mgr.sortDirection === 'desc' && !hasListFilters && !oldest.failed),
+        newer: edge(newest, newest.index + 1, newest.index < lastMonth, false),
+      },
+      filtered: hasListFilters,
+      today,
+      scrollMonth: shownMonth,
+      onLoad: loadEdge,
+      onRetryMonth: retryMonth,
+      onVisibleMonthChange: setShownMonth,
+    };
+  }, [
+    showTimeline, monthIndexes, periodQueries.loading, periodQueries.unavailable, firstMonth, lastMonth,
+    sortedByDate, mgr.sortDirection, hasListFilters, today, shownMonth, loadEdge, retryMonth,
+  ]);
+
+  const scopeLabel = rangeYears
+    ? 'the selected dates'
+    : showTimeline
+      ? monthSpanLabel(timelineWindow.start, timelineWindow.end)
+      : showYear ? String(year) : monthIndexLabel(toMonthIndex(month, year));
+  const periodLabel = queue
+    ? QUEUE_EYEBROWS[queue]
+    : rangeYears ? 'Date range' : showTimeline ? monthIndexLabel(shownMonth) : scopeLabel;
 
   // ---------- Sort handler ----------
   // (provided by mgr.handleSort)
@@ -814,7 +992,7 @@ export default function TransactionsPage() {
       {/* Main content */}
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {/* Page header */}
-        <PageHeader className="mb-6" eyebrow={queue ? QUEUE_EYEBROWS[queue] : showYear ? String(year) : formatMonthYearLabel(month, year)} title="Transactions">
+        <PageHeader className="mb-6" eyebrow={periodLabel} title="Transactions">
           <div className="flex shrink-0 gap-2 sm:gap-3 mobile:hidden">
             <button
               type="button"
@@ -939,44 +1117,24 @@ export default function TransactionsPage() {
             </button>
           )}
         </nav>
-        {isLoading && !queue && (
-          <div className="mb-6">
-            <div className="inline-flex rounded-xl border border-stone-200 bg-stone-50/50 p-1 dark:border-stone-700 dark:bg-stone-700/50">
-              {['monthly', 'yearly'].map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setViewMode(mode)}
-                  className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
-                    viewMode === mode
-                      ? 'bg-stone-900 text-stone-50 shadow-sm dark:bg-stone-100 dark:text-stone-900'
-                      : 'text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
-                  }`}
-                >
-                  {mode.charAt(0).toUpperCase() + mode.slice(1)}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Filters (full bar — only after load to avoid debounce setState loop) */}
-        {!isLoading && !queue && (
-          <div className="mb-6">
-            <TransactionFilters
-                categories={categories}
-                accounts={accounts}
-                filters={filters}
-                onFiltersChange={setFilters}
-                viewMode={viewMode}
-                month={month}
-                year={year}
-                onMonthChange={(m) => setMonthYear(m, year)}
-                onYearChange={(y) => setMonthYear(month, y)}
-                onViewModeChange={setViewMode}
-                resultCount={filteredSorted.length}
-              />
-            </div>
+        {/* Period and filters. Stays mounted while a period loads, so a date
+            being typed keeps its focus. */}
+        {!queue && (
+          <TransactionFilters
+            categories={categories}
+            accounts={accounts}
+            filters={filters}
+            onFiltersChange={setFilters}
+            viewMode={viewMode}
+            onViewModeChange={changeViewMode}
+            monthIndex={viewMode === 'timeline' ? shownMonth : toMonthIndex(month, year)}
+            years={availableYears}
+            onPeriodChange={jumpTo}
+            onToday={jumpToToday}
+            dateRangeActive={rangeYears != null}
+            scopeLabel={scopeLabel}
+            resultCount={isLoading ? null : filteredSorted.length}
+          />
         )}
 
         {/* Error banner */}
@@ -989,7 +1147,7 @@ export default function TransactionsPage() {
         {/* Loading skeleton */}
         {isLoading ? (
           <div className="space-y-3">
-            {[...Array(viewMode === 'yearly' ? 10 : 5)].map((_, i) => (
+            {[...Array(viewMode === 'monthly' ? 5 : 10)].map((_, i) => (
               <div
                 key={i}
                 className="h-14 animate-pulse rounded-xl bg-stone-200/60 dark:bg-stone-700/60"
@@ -1004,11 +1162,11 @@ export default function TransactionsPage() {
           </div>
         ) : listUnavailable ? (
           <DataUnavailable
-            eyebrow={queue ? QUEUE_EYEBROWS[queue] : showYear ? String(year) : formatMonthYearLabel(month, year)}
+            eyebrow={periodLabel}
             title="Transactions unavailable"
             message="Couldn't load transactions for this period. Nothing has been changed."
-            onRetry={() => txQuery.refetch()}
-            retrying={txQuery.isFetching}
+            onRetry={retryList}
+            retrying={listFetching}
           />
         ) : (
           <TransactionList
@@ -1016,7 +1174,8 @@ export default function TransactionsPage() {
             groupedItems={groupedItems}
             expandedGroups={expandedGroups}
             onToggleGroupExpand={toggleGroupExpand}
-            scrollKey={dataLoadKey}
+            scrollKey={scrollKey}
+            timeline={timeline}
             scrollToTransactionId={scrollTargetId}
             onEdit={mgr.setEditingTransaction}
             onDelete={mgr.setDeletingTransaction}

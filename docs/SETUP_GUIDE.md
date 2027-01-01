@@ -154,6 +154,43 @@ section; Caddy connects over Docker networking without publishing a host port.
 Use the manager's pull/update and recreate operations for updates, with the
 same backup and explicit schema-migration precautions described above.
 
+#### Updating on Unraid (quick steps)
+
+Run the commands in the Unraid web terminal after the change is merged to
+`main` and the images have published.
+
+1. **Back up.**
+
+   ```bash
+   DB=$(docker ps --format '{{.Names}}' | grep -- '-db-'); echo "$DB"   # expect one name
+   mkdir -p /mnt/user/backups
+   docker exec "$DB" pg_dump -U postgres -d postgres > /mnt/user/backups/budget-$(date +%F-%H%M).sql
+   ```
+
+2. **Edit the stack, only if the release changed `docker-compose.yml` or added
+   variables.** The Compose Manager file is a pasted copy and does not update
+   itself.
+3. Click **Update Stack**.
+4. **Run the migration, only if the release changed the database.** Use the
+   file named in the release's PR:
+
+   ```bash
+   DB=$(docker ps --format '{{.Names}}' | grep -- '-db-')
+   docker exec "$DB" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+     -f /sql_scripts/migrations/<file>.sql
+   ```
+
+   A change to email ingest SQL (`email_ingest.sql`) is applied with
+   `migrations/email_alert_ingest.sql`. The ingest login script does not need
+   to be run again.
+5. **Check.** Open the app. If email ingest is on:
+
+   ```bash
+   INGEST=$(docker ps -a --format '{{.Names}}' | grep -- '-ingest-')
+   docker exec "$INGEST" node src/cli.js check
+   docker logs --tail 20 "$INGEST"
+   ```
+
 #### Applying a migration on Unraid
 
 Run these from the Unraid web terminal (**>_** icon) or over SSH. Plain

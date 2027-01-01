@@ -10,12 +10,16 @@ A personal budget tracking app built with React and Vite, backed by a self-hoste
 ## Features
 
 - Transactions with filtering, per-account tracking, and soft deletes
-- Monthly and annual budgets, plan-vs-actual reports, trends, and category drill-down
-- Accounts, net worth, cashflow projections, and hypothetical transaction scenarios
+- Monthly and annual budgets
+- Reports: overview, category drill-down, trends, annual actuals, and a recurring calendar
+- Accounts, net worth, cashflow projections, credit-card statement payments, and hypothetical transaction scenarios
+- Home tracking: mortgage, extra payments, valuations, and housing costs, kept out of net worth
+- Retirement planning: financial-independence projections, historical backtests, tax estimates, and saved scenarios
 - Recurring transactions, grouped schedules, and projected transactions
 - Optional amount calculator for transactions, Quick Transactions, recurring entries, and monthly/annual budgets
 - Shared expenses, partnerships, and settlements
 - CSV import with mapping and duplicate detection; Excel workbook export
+- Optional email import: card purchase alerts become transactions to review, and utility bills update recurring amounts
 - Custom categories with drag-and-drop ordering and reversible archiving
 - Offline-first reads and queued writes through Dexie, with last-write-wins sync
 - Email/password authentication and per-user Row-Level Security
@@ -23,7 +27,8 @@ A personal budget tracking app built with React and Vite, backed by a self-hoste
 
 ### Backend
 
-PostgreSQL 16 with RLS, PostgREST, a Fastify auth service, and Nginx, run together with Docker Compose. Nginx serves the app and proxies `/rest/v1` (PostgREST) and `/auth/v1` (auth). See the [setup guide](./docs/SETUP_GUIDE.md) for configuration and upgrades.
+PostgreSQL 16 with RLS, PostgREST, a Fastify auth service, and Nginx, run together with Docker Compose, plus an optional
+email ingest service. Nginx serves the app and proxies `/rest/v1` (PostgREST) and `/auth/v1` (auth). See the [setup guide](./docs/SETUP_GUIDE.md) for configuration and upgrades.
 
 ## Quick starts
 
@@ -38,7 +43,7 @@ cp .env.example .env   # DEV_API_PROXY_TARGET=http://localhost:8085
 npm run dev
 ```
 
-Open `http://localhost:5173`. For Docker and dev-container details, use the [setup guide](./docs/SETUP_GUIDE.md#vite-development-against-the-self-hosted-stack).
+Open `http://localhost:5173`. `npm run seed:dev` adds [sample data](./docs/SETUP_GUIDE.md#sample-data-for-development) to a local stack. For Docker and dev-container details, use the [setup guide](./docs/SETUP_GUIDE.md#vite-development-against-the-self-hosted-stack).
 
 ### Self-hosted deployment
 
@@ -48,7 +53,15 @@ cp .env.selfhost.example .env.selfhost
 docker compose --env-file .env.selfhost up -d --pull always
 ```
 
-The app serves HTTP on port 8085. Use a trusted encrypted network such as Tailscale, or a TLS reverse proxy. The stack pulls matching app/auth/database images; image updates **do not migrate an existing database volume**. See [self-hosted setup](./docs/SETUP_GUIDE.md#self-hosted-local-postgres).
+The app serves HTTP on port 8085. Use a trusted encrypted network such as Tailscale, or a TLS reverse proxy. The stack pulls matching app/auth/database images; image updates **do not migrate an existing database volume**. See [self-hosted setup](./docs/SETUP_GUIDE.md#self-hosted-local-postgres), the [release upgrade notes](./docs/SETUP_GUIDE.md#release-upgrade-notes), and, for Unraid, the [quick update steps](./docs/SETUP_GUIDE.md#updating-on-unraid-quick-steps).
+
+### Email import (optional)
+
+A separate service reads one Gmail label and turns Wells Fargo and Capital
+One/Discover purchase alerts into transactions flagged for review. Bills from
+Xcel Energy, CenterPoint Energy, and InvoiceCloud set the amount and date on
+recurring transactions. It is off by default; see the
+[email ingest guide](./server/ingest/README.md).
 
 ### Android
 
@@ -71,9 +84,8 @@ Inline `=...` formulas, percentages, and saved calculation history are not suppo
 ## Development checks
 
 ```bash
-npm run lint
-node --test scripts/category-archive.test.js scripts/helpers.test.js scripts/calculator.test.js
-npm run build
+npm run verify   # lint, unit tests, and production build
+npm test         # unit tests only; no Docker or database needed
 ```
 
 Auth and deployment tests require isolated PostgreSQL/Docker resources; see the [validation guide](./docs/SETUP_GUIDE.md#validation).
@@ -84,6 +96,7 @@ Auth and deployment tests require isolated PostgreSQL/Docker resources; see the 
 | --- | --- |
 | [`src/`](./src/) | React pages/components, query hooks, contexts, backend adapters, offline services, shared helpers |
 | [`server/auth/`](./server/auth/) | Self-hosted authentication service and CLI |
+| [`server/ingest/`](./server/ingest/) | Optional email ingest service and its parsers |
 | [`sql_scripts/`](./sql_scripts/) | Base schema, incremental migrations, local initialization and RLS checks |
 | [`scripts/`](./scripts/) | Regression and deployment smoke tests |
 | [`nginx/`](./nginx/) | API proxy, CORS, and security-header templates |

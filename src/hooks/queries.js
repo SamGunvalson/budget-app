@@ -80,6 +80,30 @@ export function useTransactions(filters = {}, { enabled = true } = {}) {
   });
 }
 
+/**
+ * Transactions for several months, one cached query per month (the same keys
+ * as `useTransactions({ month, year })`). `combine` must be a stable function.
+ */
+export function useTransactionsForMonths(months, { combine } = {}) {
+  return useQueries({
+    queries: months.map(({ month, year }) => ({
+      queryKey: transactionMonthKey(month, year),
+      queryFn: () => getTransactionsOffline({ month, year }),
+    })),
+    combine,
+  });
+}
+
+/** Query key of one month's transactions. */
+export const transactionMonthKey = (month, year) => [
+  "transactions",
+  "list",
+  { month, year, status: null },
+];
+
+/** Query key of one calendar year's transactions. */
+export const transactionYearKey = (year) => ["transactions", "year", year];
+
 /** Transactions for an entire calendar year. */
 export function useTransactionsForYear(year, { enabled = true } = {}) {
   return useQuery({
@@ -94,13 +118,14 @@ export function useTransactionsForYear(year, { enabled = true } = {}) {
  * same keys as `useTransactionsForYear`, so caches and invalidation are
  * shared). Returns the per-year query results in `years` order.
  */
-export function useTransactionsForYears(years, { enabled = true } = {}) {
+export function useTransactionsForYears(years, { enabled = true, combine } = {}) {
   return useQueries({
     queries: years.map((year) => ({
-      queryKey: ["transactions", "year", year],
+      queryKey: transactionYearKey(year),
       queryFn: () => getTransactionsForYearOffline({ year }),
       enabled: enabled && year != null,
     })),
+    combine,
   });
 }
 
